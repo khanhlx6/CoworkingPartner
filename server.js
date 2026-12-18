@@ -214,6 +214,7 @@ const MIME = {
   '.wasm': 'application/wasm',
   '.task': 'application/octet-stream',
   '.mavatar': 'application/octet-stream',
+  '.inx': 'application/octet-stream',
 };
 
 const ALLOWED_LANGUAGES = new Set(['vi', 'ja', 'en']);

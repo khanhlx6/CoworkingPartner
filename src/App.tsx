@@ -155,8 +155,12 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
     });
   }, []);
 
-  // Avatar 2 (Partner — AI Miko Qipao from aituber-onair)
-  const [partnerSource, setPartnerSource] = useState<PartnerAvatarSource>({ kind: 'qipao' });
+  // Independent on/off state for each avatar
+  const [userAvatarEnabled, setUserAvatarEnabled] = useState(true);
+  const [partnerAvatarEnabled, setPartnerAvatarEnabled] = useState(true);
+
+  // Avatar 2 (Partner — Aka Inochi2D 2D mesh puppet, CC BY 4.0 by seagetch)
+  const [partnerSource, setPartnerSource] = useState<PartnerAvatarSource>({ kind: 'aka' });
   const [partnerExpression, setPartnerExpression] = useState<LiveExpression>('smile');
   const [partnerSpeaking, setPartnerSpeaking] = useState(false);
   const [partnerThinking, setPartnerThinking] = useState(false);
@@ -733,6 +737,10 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
             onPartnerSourceChange={setPartnerSource}
             partnerExpression={partnerExpression}
             onPartnerExpressionChange={setPartnerExpression}
+            userAvatarEnabled={userAvatarEnabled}
+            onToggleUserAvatar={() => setUserAvatarEnabled((v) => !v)}
+            partnerAvatarEnabled={partnerAvatarEnabled}
+            onTogglePartnerAvatar={() => setPartnerAvatarEnabled((v) => !v)}
             focus={focus}
             onFocusChange={setFocus}
             voiceReplyEnabled={voiceReplyEnabled}
@@ -757,6 +765,10 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
           onPartnerSourceChange={setPartnerSource}
           partnerExpression={partnerExpression}
           onPartnerExpressionChange={setPartnerExpression}
+          userAvatarEnabled={userAvatarEnabled}
+          onToggleUserAvatar={() => setUserAvatarEnabled((v) => !v)}
+          partnerAvatarEnabled={partnerAvatarEnabled}
+          onTogglePartnerAvatar={() => setPartnerAvatarEnabled((v) => !v)}
           partnerSpeaking={partnerSpeaking}
           partnerThinking={partnerThinking}
           partnerCaption={partnerCaption}

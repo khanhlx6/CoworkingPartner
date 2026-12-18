@@ -2,9 +2,11 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-// Second WebGL Mesh Avatar dedicated to the AI conversation partner (defaults to
-// miko-qipao.mavatar from khanhlx6/aituber-onair). Automatically animates facial
-// expressions from emotion tags and lip-syncs with the free Web Speech envelope.
+// Second avatar dedicated to the AI conversation partner.
+// Defaults to Aka (Inochi2D 2D mesh puppet, CC BY 4.0 by seagetch) so the two
+// avatars are genuinely distinct characters, and also supports switching to
+// Miko (.mavatar) or uploading custom .inx / .mavatar archives.
+// Includes its own independent Turn off / Turn on button directly underneath.
 
 import {
   LIVE_EXPRESSIONS,
@@ -13,27 +15,33 @@ import {
   type LiveExpression,
   type MeshAvatar,
 } from 'mesh-avatar';
-import React, { useEffect, useRef, useState, type DragEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { runAvatarLoop } from '../avatar/media.ts';
 import { resolveAvatarBgColor } from '../avatar/settings.ts';
 import type { TranslationCatalog } from '../lib/i18n.ts';
 import { CropMarks } from './CropMarks.tsx';
-import { ReplayIcon, StopIcon, UploadIcon } from './Icons.tsx';
+import { EyeIcon, EyeOffIcon, ReplayIcon, StopIcon, UploadIcon } from './Icons.tsx';
+import { Inochi2DCanvas } from './Inochi2DCanvas.tsx';
 
-export const PARTNER_QIPAO_URL = '/miko-qipao.mavatar';
+export const AKA_MODEL_URL = '/inochi2d/models/Aka.original-rig.inx';
+export const AKA_MOTION_URL = '/inochi2d/models/Aka.original.motion.json';
 export const PARTNER_CLASSIC_URL = '/miko.mavatar';
+
+const AKA_SOURCE_URL = 'https://github.com/Inochi2D/example-models';
 const MIKO_TERMS_URL = 'https://miko.aituberonair.com/#terms';
 const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 
 export type PartnerAvatarSource =
-  | { kind: 'qipao' }
+  | { kind: 'aka' }
   | { kind: 'classic' }
-  | { kind: 'file'; file: File };
+  | { kind: 'file'; file: File; format: 'inx' | 'mavatar' };
 
 export interface PartnerAvatarProps {
   t: TranslationCatalog;
   source: PartnerAvatarSource;
   onSourceChange: (source: PartnerAvatarSource) => void;
+  enabled: boolean;
+  onToggleEnabled: () => void;
   lighting: LightingSettings;
   background: string;
   fit: 'contain' | 'cover';
@@ -54,6 +62,8 @@ export function PartnerAvatar({
   t,
   source,
   onSourceChange,
+  enabled,
+  onToggleEnabled,
   lighting,
   background,
   fit,
@@ -69,7 +79,7 @@ export function PartnerAvatar({
   variant = 'hero',
   showControls = true,
 }: PartnerAvatarProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mavatarCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarRef = useRef<MeshAvatar | null>(null);
   const loopRef = useRef<ReturnType<typeof runAvatarLoop> | null>(null);
@@ -82,19 +92,39 @@ export function PartnerAvatar({
   const stateRef = useRef({ speaking, getVoiceLevel, lighting, expression });
   stateRef.current = { speaking, getVoiceLevel, lighting, expression };
 
+  const isInochi = source.kind === 'aka' || (source.kind === 'file' && source.format === 'inx');
+
+  // Manage object URL when user uploads a custom .inx file
+  const customInxUrl = useMemo(() => {
+    if (source.kind === 'file' && source.format === 'inx') {
+      return URL.createObjectURL(source.file);
+    }
+    return null;
+  }, [source]);
+
   useEffect(() => {
-    const canvas = canvasRef.current;
+    return () => {
+      if (customInxUrl) URL.revokeObjectURL(customInxUrl);
+    };
+  }, [customInxUrl]);
+
+  // Load MeshAvatar (.mavatar) only when enabled and not in Inochi2D mode
+  useEffect(() => {
+    if (!enabled || isInochi) {
+      loopRef.current?.stop();
+      loopRef.current = null;
+      avatarRef.current?.destroy();
+      avatarRef.current = null;
+      return;
+    }
+
+    const canvas = mavatarCanvasRef.current;
     if (!canvas) return;
     let cancelled = false;
     let instance: MeshAvatar | undefined;
     setLoadState('loading');
 
-    const target =
-      source.kind === 'qipao'
-        ? PARTNER_QIPAO_URL
-        : source.kind === 'classic'
-          ? PARTNER_CLASSIC_URL
-          : source.file;
+    const target = source.kind === 'classic' ? PARTNER_CLASSIC_URL : (source as { kind: 'file'; file: File }).file;
 
     void loadMeshAvatar(canvas, target, {
       manual: true,
@@ -129,17 +159,11 @@ export function PartnerAvatar({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        console.warn('Could not load partner avatar:', err);
+        console.warn('Could not load partner mavatar:', err);
         setNotice('avatarLoadError');
-        if (source.kind !== 'qipao') {
-          onSourceChange(
-            goodSourceRef.current.kind === 'file'
-              ? goodSourceRef.current
-              : { kind: 'qipao' },
-          );
-        } else {
-          setLoadState('error');
-        }
+        onSourceChange(
+          goodSourceRef.current.kind === 'file' ? goodSourceRef.current : { kind: 'aka' },
+        );
       });
 
     return () => {
@@ -149,7 +173,7 @@ export function PartnerAvatar({
       instance?.destroy();
       avatarRef.current = null;
     };
-  }, [source, fit, onSourceChange]);
+  }, [enabled, isInochi, source, fit, onSourceChange]);
 
   useEffect(() => {
     avatarRef.current?.setLighting(lighting);
@@ -165,8 +189,10 @@ export function PartnerAvatar({
       setNotice('avatarTooLarge');
       return;
     }
+    const lower = file.name.toLowerCase();
+    const format: 'inx' | 'mavatar' = lower.endsWith('.inx') ? 'inx' : 'mavatar';
     setNotice(null);
-    onSourceChange({ kind: 'file', file });
+    onSourceChange({ kind: 'file', file, format });
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -183,29 +209,34 @@ export function PartnerAvatar({
 
   const isCompact = variant === 'companion';
   const sourceLabel =
-    source.kind === 'qipao'
-      ? t.partnerQipao
+    source.kind === 'aka'
+      ? t.partnerAka
       : source.kind === 'classic'
         ? t.partnerClassic
         : source.file.name;
 
-  const statusText = thinking
-    ? t.thinking
-    : speaking
-      ? t.speaking
-      : t.ready;
+  const statusText = !enabled
+    ? t.avatarOffLabel
+    : thinking
+      ? t.thinking
+      : speaking
+        ? t.speaking
+        : t.ready;
+
+  const inochiModelUrl = source.kind === 'aka' ? AKA_MODEL_URL : customInxUrl ?? AKA_MODEL_URL;
+  const inochiMotionUrl = source.kind === 'aka' ? AKA_MOTION_URL : undefined;
 
   return (
     <div
-      className={`avatar-studio partner-avatar partner-avatar--${variant}`}
+      className={`avatar-studio partner-avatar partner-avatar--${variant} ${!enabled ? 'avatar-studio--off' : ''}`}
       onDragEnter={(e) => {
-        if (e.dataTransfer.types.includes('Files')) {
+        if (enabled && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
           setDragging(true);
         }
       }}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) {
+        if (enabled && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
         }
       }}
@@ -218,122 +249,165 @@ export function PartnerAvatar({
     >
       <div className="avatar-role-header">
         <span className="avatar-role-title">{t.partnerAvatarTitle}</span>
-        <span className={`avatar-role-status ${speaking || thinking ? 'avatar-role-status--active' : ''}`}>
+        <span className={`avatar-role-status ${enabled && (speaking || thinking) ? 'avatar-role-status--active' : ''}`}>
           {statusText}
         </span>
       </div>
 
-      <div className="avatar-frame-wrap">
-        <CropMarks state={speaking || thinking ? 'flash' : 'idle'} />
-        <div
-          className={`avatar-viewport ${background === 'transparent' ? 'avatar-viewport--checker' : ''} ${speaking ? 'partner-viewport--speaking' : ''}`}
-          style={stageStyle}
-        >
-          <canvas
-            ref={canvasRef}
-            className="avatar-canvas"
-            aria-label={`${t.partnerName} · ${sourceLabel}`}
-          />
+      {enabled ? (
+        <div className="avatar-frame-wrap">
+          <CropMarks state={speaking || thinking ? 'flash' : 'idle'} />
+          <div
+            className={`avatar-viewport ${background === 'transparent' ? 'avatar-viewport--checker' : ''} ${speaking ? 'partner-viewport--speaking' : ''}`}
+            style={stageStyle}
+          >
+            {isInochi ? (
+              <Inochi2DCanvas
+                modelUrl={inochiModelUrl}
+                motionUrl={inochiMotionUrl}
+                expression={expression}
+                speaking={speaking}
+                thinking={thinking}
+                getVoiceLevel={getVoiceLevel}
+                ariaLabel={`${t.partnerName} · ${sourceLabel}`}
+                cameraScale={isCompact ? 0.25 : 0.32}
+                onStateChange={setLoadState}
+              />
+            ) : (
+              <canvas
+                ref={mavatarCanvasRef}
+                className="avatar-canvas"
+                aria-label={`${t.partnerName} · ${sourceLabel}`}
+              />
+            )}
 
-          {loadState === 'loading' && (
-            <div className="avatar-loading-overlay">
-              <span>{t.avatarLoading}</span>
-            </div>
-          )}
+            {loadState === 'loading' && (
+              <div className="avatar-loading-overlay">
+                <span>{t.avatarLoading}</span>
+              </div>
+            )}
 
-          {loadState === 'error' && (
-            <div className="avatar-loading-overlay">
-              <span>{t.avatarLoadError}</span>
-            </div>
-          )}
+            {loadState === 'error' && (
+              <div className="avatar-loading-overlay">
+                <span>{isInochi ? t.inochiLoadError : t.avatarLoadError}</span>
+              </div>
+            )}
 
-          {dragging && (
-            <div className="avatar-drop-overlay" aria-hidden="true">
-              {t.avatarDropHere}
-            </div>
-          )}
+            {dragging && (
+              <div className="avatar-drop-overlay" aria-hidden="true">
+                {t.avatarDropHere}
+              </div>
+            )}
 
-          {speechText && !isCompact && (
-            <div className="partner-caption-bubble" role="status" aria-live="polite">
-              {speechText}
-            </div>
-          )}
+            {speechText && !isCompact && (
+              <div className="partner-caption-bubble" role="status" aria-live="polite">
+                {speechText}
+              </div>
+            )}
 
-          {!isCompact && (
-            <div className="avatar-corner-meta">
-              <span>{sourceLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>{t.expressions[expression]}</span>
-            </div>
-          )}
+            {!isCompact && (
+              <div className="avatar-corner-meta">
+                <span>{sourceLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t.expressions[expression]}</span>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-
-      {showControls && (
-        <div className={`avatar-quick-bar ${isCompact ? 'avatar-quick-bar--compact' : ''}`}>
-          {onStopSpeaking && speaking ? (
-            <button
-              type="button"
-              className="avatar-action-btn avatar-action-btn--active"
-              onClick={onStopSpeaking}
-            >
-              <StopIcon size={14} />
-              <span>{t.stopSpeaking}</span>
-            </button>
-          ) : (
-            onReplay && hasReplay && (
-              <button
-                type="button"
-                className="avatar-action-btn"
-                onClick={onReplay}
-              >
-                <ReplayIcon size={14} />
-                <span>{t.replay}</span>
-              </button>
-            )
+      ) : (
+        <div className="avatar-off-card">
+          <EyeOffIcon size={24} />
+          <span className="avatar-off-text">{t.avatarOffLabel}</span>
+          {speechText && !isCompact && (
+            <p className="avatar-off-caption">{speechText}</p>
           )}
-
-          {!isCompact && (
-            <>
-              <button
-                type="button"
-                className={`avatar-action-btn ${source.kind === 'qipao' ? 'avatar-action-btn--active' : ''}`}
-                onClick={() => onSourceChange({ kind: 'qipao' })}
-              >
-                <span>{t.partnerQipao}</span>
-              </button>
-              <button
-                type="button"
-                className={`avatar-action-btn ${source.kind === 'classic' ? 'avatar-action-btn--active' : ''}`}
-                onClick={() => onSourceChange({ kind: 'classic' })}
-              >
-                <span>{t.partnerClassic}</span>
-              </button>
-              <button
-                type="button"
-                className="avatar-action-btn"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <UploadIcon size={14} />
-                <span>{t.avatarOpenFile}</span>
-              </button>
-            </>
-          )}
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".mavatar"
-            hidden
-            onChange={(e) => {
-              openFile(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
         </div>
       )}
 
-      {!isCompact && onExpressionChange && (
+      {/* Controls row directly beneath partner avatar, ALWAYS containing its own Off/On button */}
+      <div className={`avatar-quick-bar ${isCompact ? 'avatar-quick-bar--compact' : ''}`}>
+        <button
+          type="button"
+          className={`avatar-action-btn avatar-toggle-btn ${!enabled ? 'avatar-action-btn--active' : ''}`}
+          aria-pressed={!enabled}
+          onClick={onToggleEnabled}
+        >
+          {enabled ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
+          <span>{enabled ? t.turnOffAvatar : t.turnOnAvatar}</span>
+        </button>
+
+        {showControls && (
+          <>
+            {onStopSpeaking && speaking ? (
+              <button
+                type="button"
+                className="avatar-action-btn avatar-action-btn--active"
+                onClick={onStopSpeaking}
+              >
+                <StopIcon size={14} />
+                <span>{t.stopSpeaking}</span>
+              </button>
+            ) : (
+              onReplay && hasReplay && (
+                <button
+                  type="button"
+                  className="avatar-action-btn"
+                  onClick={onReplay}
+                >
+                  <ReplayIcon size={14} />
+                  <span>{t.replay}</span>
+                </button>
+              )
+            )}
+
+            {enabled && !isCompact && (
+              <>
+                <button
+                  type="button"
+                  className={`avatar-action-btn ${source.kind === 'aka' ? 'avatar-action-btn--active' : ''}`}
+                  onClick={() => {
+                    setNotice(null);
+                    onSourceChange({ kind: 'aka' });
+                  }}
+                >
+                  <span>{t.partnerAka}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`avatar-action-btn ${source.kind === 'classic' ? 'avatar-action-btn--active' : ''}`}
+                  onClick={() => {
+                    setNotice(null);
+                    onSourceChange({ kind: 'classic' });
+                  }}
+                >
+                  <span>{t.partnerClassic}</span>
+                </button>
+                <button
+                  type="button"
+                  className="avatar-action-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <UploadIcon size={14} />
+                  <span>.inx / .mavatar</span>
+                </button>
+              </>
+            )}
+          </>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".inx,.mavatar"
+          hidden
+          onChange={(e) => {
+            openFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </div>
+
+      {enabled && !isCompact && onExpressionChange && (
         <div className="avatar-expressions" role="group" aria-label={t.expression}>
           {LIVE_EXPRESSIONS.slice(0, 6).map((expr) => (
             <button
@@ -357,15 +431,22 @@ export function PartnerAvatar({
 
       {!isCompact && variant === 'setup' && (
         <p className="avatar-credit-line">
-          <span>{t.noKeyNeeded}</span>
-          {source.kind !== 'file' && (
+          {source.kind === 'aka' ? (
             <>
-              <span aria-hidden="true"> · </span>
+              <span>{t.partnerCreditAka} </span>
+              <a href={AKA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                Inochi2D
+              </a>
+            </>
+          ) : source.kind === 'classic' ? (
+            <>
               <span>{t.avatarCredit} </span>
               <a href={MIKO_TERMS_URL} target="_blank" rel="noopener noreferrer">
                 {t.avatarTerms}
               </a>
             </>
+          ) : (
+            <span>{t.noKeyNeeded}</span>
           )}
         </p>
       )}

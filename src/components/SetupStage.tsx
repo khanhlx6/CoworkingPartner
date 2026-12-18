@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-// Setup stage: dual-avatar preview (You with camera tracking + AI Partner Miko Qipao),
+// Setup stage: dual-avatar preview (You with camera tracking + AI Partner Aka Inochi2D),
 // focus selector, voice output toggle, and instant keyless start CTAs.
 
 import type { LiveExpression } from 'mesh-avatar';
@@ -25,6 +25,10 @@ export interface SetupStageProps {
   onPartnerSourceChange: (source: PartnerAvatarSource) => void;
   partnerExpression: LiveExpression;
   onPartnerExpressionChange: (expr: LiveExpression) => void;
+  userAvatarEnabled: boolean;
+  onToggleUserAvatar: () => void;
+  partnerAvatarEnabled: boolean;
+  onTogglePartnerAvatar: () => void;
   focus: FocusId;
   onFocusChange: (focus: FocusId) => void;
   voiceReplyEnabled: boolean;
@@ -48,6 +52,10 @@ export function SetupStage({
   onPartnerSourceChange,
   partnerExpression,
   onPartnerExpressionChange,
+  userAvatarEnabled,
+  onToggleUserAvatar,
+  partnerAvatarEnabled,
+  onTogglePartnerAvatar,
   focus,
   onFocusChange,
   voiceReplyEnabled,
@@ -147,7 +155,7 @@ export function SetupStage({
           </div>
         </div>
 
-        {/* Dual-avatar studio preview: You (camera tracking) + Partner (AI Miko Qipao) */}
+        {/* Dual-avatar studio preview: You (camera tracking) + Partner (AI Aka Inochi2D) */}
         <div className="dual-setup-grid">
           <div className="dual-avatar-slot">
             <AvatarStudio
@@ -155,6 +163,8 @@ export function SetupStage({
               title={t.youAvatarTitle}
               config={avatarConfig}
               onConfigChange={onAvatarConfigChange}
+              enabled={userAvatarEnabled}
+              onToggleEnabled={onToggleUserAvatar}
               variant="studio"
             />
           </div>
@@ -164,6 +174,8 @@ export function SetupStage({
               t={t}
               source={partnerSource}
               onSourceChange={onPartnerSourceChange}
+              enabled={partnerAvatarEnabled}
+              onToggleEnabled={onTogglePartnerAvatar}
               lighting={avatarConfig.lighting}
               background={avatarConfig.background}
               fit={avatarConfig.fit}

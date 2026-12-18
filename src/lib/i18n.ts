@@ -134,6 +134,7 @@ export interface TranslationCatalog {
   avatarDropHint: string;
   avatarDropHere: string;
   avatarLoadError: string;
+  inochiLoadError: string;
   avatarTooLarge: string;
   avatarCredit: string;
   avatarTerms: string;
@@ -225,6 +226,11 @@ export interface TranslationCatalog {
   speechUnsupported: string;
   micStartHint: string;
   micStopHint: string;
+  partnerAka: string;
+  partnerCreditAka: string;
+  turnOffAvatar: string;
+  turnOnAvatar: string;
+  avatarOffLabel: string;
 }
 
 const vi: TranslationCatalog = {
@@ -321,6 +327,7 @@ const vi: TranslationCatalog = {
   avatarDropHint: 'Kéo thả tệp .mavatar vào khung này để thay nhân vật.',
   avatarDropHere: 'Thả tệp .mavatar để mở',
   avatarLoadError: 'Không thể mở tệp này. Hãy chọn tệp .mavatar hợp lệ.',
+  inochiLoadError: 'Không thể tải avatar Inochi2D (.inx). Hãy kiểm tra WebGL2 hoặc đổi sang Miko (.mavatar).',
   avatarTooLarge: 'Tệp lớn hơn giới hạn 128 MiB.',
   avatarCredit: 'Miko © Yuki Shindo (AITuber OnAir).',
   avatarTerms: 'Hướng dẫn sử dụng',
@@ -400,9 +407,9 @@ const vi: TranslationCatalog = {
   effectsToggle: 'Hiệu ứng & ánh sáng',
   youAvatarTitle: 'Bạn (Camera)',
   partnerAvatarTitle: 'Người đối thoại (AI)',
-  partnerName: 'Miko',
-  partnerQipao: 'Miko Qipao',
-  partnerClassic: 'Miko Classic',
+  partnerName: 'Aka',
+  partnerQipao: 'Aka (Inochi2D)',
+  partnerClassic: 'Miko (.mavatar)',
   freeAiBadge: 'AI miễn phí · Không cần key',
   noKeyNeeded: 'Dùng AI miễn phí từ AITuber OnAir (Gemini Nano / Pollinations), không cần API key.',
   voiceReply: 'Đọc câu trả lời',
@@ -420,6 +427,11 @@ const vi: TranslationCatalog = {
   speechUnsupported: 'Trình duyệt này chưa hỗ trợ nhận diện giọng nói tự động. Bạn vẫn có thể gõ tin nhắn.',
   micStartHint: 'Bật nhận diện giọng nói',
   micStopHint: 'Tạm dừng micro',
+  partnerAka: 'Aka (Inochi2D)',
+  partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
+  turnOffAvatar: 'Tắt avatar',
+  turnOnAvatar: 'Bật avatar',
+  avatarOffLabel: 'Avatar đang tắt',
 };
 
 const ja: TranslationCatalog = {
@@ -516,6 +528,7 @@ const ja: TranslationCatalog = {
   avatarDropHint: '.mavatar ファイルをここにドロップして変更できます。',
   avatarDropHere: 'ドロップして .mavatar を開く',
   avatarLoadError: 'このファイルを開けませんでした。有効な .mavatar ファイルを選んでください。',
+  inochiLoadError: 'Inochi2D アバター (.inx) を読み込めませんでした。WebGL2 を確認するか Miko (.mavatar) に切り替えてください。',
   avatarTooLarge: 'ファイルサイズが 128 MiB を超えています。',
   avatarCredit: 'ミコ © Yuki Shindo (AITuber OnAir)',
   avatarTerms: '利用ガイドライン',
@@ -595,9 +608,9 @@ const ja: TranslationCatalog = {
   effectsToggle: 'エフェクト & 光源',
   youAvatarTitle: 'あなた (カメラ)',
   partnerAvatarTitle: '対話相手 (AI)',
-  partnerName: 'ミコ',
-  partnerQipao: 'ミコ チャイナ服',
-  partnerClassic: 'ミコ 通常',
+  partnerName: 'Aka',
+  partnerQipao: 'Aka (Inochi2D)',
+  partnerClassic: 'ミコ (.mavatar)',
   freeAiBadge: '無料AI · キー不要',
   noKeyNeeded: 'AITuber OnAir の無料AI（Gemini Nano / Pollinations）を使用。APIキーは不要です。',
   voiceReply: '音声で読み上げる',
@@ -615,6 +628,11 @@ const ja: TranslationCatalog = {
   speechUnsupported: 'このブラウザは音声入力に未対応です。テキスト入力をご利用ください。',
   micStartHint: '音声入力を開始',
   micStopHint: 'マイクを一時停止',
+  partnerAka: 'Aka (Inochi2D)',
+  partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
+  turnOffAvatar: 'アバターオフ',
+  turnOnAvatar: 'アバターオン',
+  avatarOffLabel: 'アバターはオフです',
 };
 
 const en: TranslationCatalog = {
@@ -711,6 +729,7 @@ const en: TranslationCatalog = {
   avatarDropHint: 'Drop a .mavatar file here to switch character.',
   avatarDropHere: 'Drop .mavatar file to open',
   avatarLoadError: 'Could not open this file. Choose a valid .mavatar archive.',
+  inochiLoadError: 'Could not load the Inochi2D (.inx) avatar. Check WebGL2 support or switch to Miko (.mavatar).',
   avatarTooLarge: 'File exceeds the 128 MiB limit.',
   avatarCredit: 'Miko © Yuki Shindo (AITuber OnAir).',
   avatarTerms: 'Usage guidelines',
@@ -790,9 +809,9 @@ const en: TranslationCatalog = {
   effectsToggle: 'Effects & light',
   youAvatarTitle: 'You (Camera)',
   partnerAvatarTitle: 'Partner (AI)',
-  partnerName: 'Miko',
-  partnerQipao: 'Miko Qipao',
-  partnerClassic: 'Miko Classic',
+  partnerName: 'Aka',
+  partnerQipao: 'Aka (Inochi2D)',
+  partnerClassic: 'Miko (.mavatar)',
   freeAiBadge: 'Free AI · No key',
   noKeyNeeded: 'Powered by AITuber OnAir free AI (Gemini Nano / Pollinations) — no API key needed.',
   voiceReply: 'Speak replies aloud',
@@ -810,6 +829,11 @@ const en: TranslationCatalog = {
   speechUnsupported: 'Voice recognition is not supported in this browser. You can still type messages.',
   micStartHint: 'Start voice input',
   micStopHint: 'Pause microphone',
+  partnerAka: 'Aka (Inochi2D)',
+  partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
+  turnOffAvatar: 'Turn off avatar',
+  turnOnAvatar: 'Turn on avatar',
+  avatarOffLabel: 'Avatar is off',
 };
 
 export const I18N: Record<AppLanguage, TranslationCatalog> = { vi, ja, en };

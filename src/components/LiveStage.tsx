@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 // Live stage: dual-avatar conversation room (You with local camera tracking + AI Partner
-// Miko Qipao powered by free AI from aituber-onair), optional screen-share artboard,
+// Aka Inochi2D powered by free AI from aituber-onair), optional screen-share artboard,
 // reactive voice rulers, rolling 3-row captions, text + voice input composer, PiP, and dock.
 
 import type { LiveExpression } from 'mesh-avatar';
@@ -48,6 +48,10 @@ export interface LiveStageProps {
   onPartnerSourceChange: (source: PartnerAvatarSource) => void;
   partnerExpression: LiveExpression;
   onPartnerExpressionChange: (expr: LiveExpression) => void;
+  userAvatarEnabled: boolean;
+  onToggleUserAvatar: () => void;
+  partnerAvatarEnabled: boolean;
+  onTogglePartnerAvatar: () => void;
   partnerSpeaking: boolean;
   partnerThinking: boolean;
   partnerCaption: string;
@@ -96,6 +100,10 @@ export function LiveStage({
   onPartnerSourceChange,
   partnerExpression,
   onPartnerExpressionChange,
+  userAvatarEnabled,
+  onToggleUserAvatar,
+  partnerAvatarEnabled,
+  onTogglePartnerAvatar,
   partnerSpeaking,
   partnerThinking,
   partnerCaption,
@@ -379,6 +387,8 @@ export function LiveStage({
                         t={t}
                         source={partnerSource}
                         onSourceChange={onPartnerSourceChange}
+                        enabled={partnerAvatarEnabled}
+                        onToggleEnabled={onTogglePartnerAvatar}
                         lighting={avatarConfig.lighting}
                         background={avatarConfig.background}
                         fit={avatarConfig.fit}
@@ -396,6 +406,8 @@ export function LiveStage({
                         title={t.youAvatarTitle}
                         config={avatarConfig}
                         onConfigChange={onAvatarConfigChange}
+                        enabled={userAvatarEnabled}
+                        onToggleEnabled={onToggleUserAvatar}
                         variant="companion"
                         getLiveVoiceSpectrum={getUserSpectrum}
                         liveVoiceActive={activeSpeaker === 'you'}
@@ -413,6 +425,8 @@ export function LiveStage({
                         title={t.youAvatarTitle}
                         config={avatarConfig}
                         onConfigChange={onAvatarConfigChange}
+                        enabled={userAvatarEnabled}
+                        onToggleEnabled={onToggleUserAvatar}
                         variant="hero"
                         getLiveVoiceSpectrum={getUserSpectrum}
                         liveVoiceActive={activeSpeaker === 'you'}
@@ -423,6 +437,8 @@ export function LiveStage({
                         t={t}
                         source={partnerSource}
                         onSourceChange={onPartnerSourceChange}
+                        enabled={partnerAvatarEnabled}
+                        onToggleEnabled={onTogglePartnerAvatar}
                         lighting={avatarConfig.lighting}
                         background={avatarConfig.background}
                         fit={avatarConfig.fit}

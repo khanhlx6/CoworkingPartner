@@ -41,6 +41,8 @@ import {
   CalibrateIcon,
   CameraIcon,
   CameraOffIcon,
+  EyeIcon,
+  EyeOffIcon,
   MicIcon,
   MicOffIcon,
   SlidersIcon,
@@ -74,6 +76,8 @@ export interface AvatarStudioProps {
   allowHotkeys?: boolean;
   title?: string;
   hideCredit?: boolean;
+  enabled?: boolean;
+  onToggleEnabled?: () => void;
 }
 
 function LightHandle({
@@ -180,6 +184,8 @@ export function AvatarStudio({
   allowHotkeys = true,
   title,
   hideCredit = false,
+  enabled = true,
+  onToggleEnabled,
 }: AvatarStudioProps) {
   const { source, lighting, background, fit, expression, trackingOptions } = config;
   const goodSourceRef = useRef<AvatarSource>(source);
@@ -237,6 +243,12 @@ export function AvatarStudio({
 
   // Initialize camera capture & mic test capture
   useEffect(() => {
+    if (!enabled) {
+      setCameraState('stopped');
+      setTracking(false);
+      setMicState('off');
+      return;
+    }
     const videoEl = videoRef.current;
     if (!videoEl) return;
 
@@ -267,7 +279,7 @@ export function AvatarStudio({
       navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
       window.removeEventListener('pagehide', stopAll);
     };
-  }, [refreshDevices]);
+  }, [enabled, refreshDevices]);
 
   // Keep body tracking flag synced with MediaPipe worker
   useEffect(() => {
@@ -287,6 +299,13 @@ export function AvatarStudio({
 
   // Load Miko sample or uploaded .mavatar archive into WebGL canvas
   useEffect(() => {
+    if (!enabled) {
+      loopRef.current?.stop();
+      loopRef.current = null;
+      avatarRef.current?.destroy();
+      avatarRef.current = null;
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return;
     let cancelled = false;
@@ -365,7 +384,7 @@ export function AvatarStudio({
       instance?.destroy();
       avatarRef.current = null;
     };
-  }, [source, fit, onConfigChange]);
+  }, [enabled, source, fit, onConfigChange]);
 
   // Apply lighting live
   useEffect(() => {
@@ -459,7 +478,7 @@ export function AvatarStudio({
 
   return (
     <div
-      className={`avatar-studio avatar-studio--${variant}`}
+      className={`avatar-studio avatar-studio--${variant} ${!enabled ? 'avatar-studio--off' : ''}`}
       onDragEnter={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -481,87 +500,108 @@ export function AvatarStudio({
       {title && (
         <div className="avatar-role-header">
           <span className="avatar-role-title">{title}</span>
-          <span className={`avatar-role-status ${tracking ? 'avatar-role-status--active' : ''}`}>
-            {t.cameraStates[cameraStatusKey]}
+          <span className={`avatar-role-status ${enabled && tracking ? 'avatar-role-status--active' : ''}`}>
+            {enabled ? t.cameraStates[cameraStatusKey] : t.avatarOffLabel}
           </span>
         </div>
       )}
 
-      {/* Avatar viewport frame */}
-      <div className="avatar-frame-wrap">
-        <CropMarks state={tracking ? 'flash' : 'idle'} />
-        <div
-          ref={stageRef}
-          className={`avatar-viewport ${background === 'transparent' ? 'avatar-viewport--checker' : ''}`}
-          style={stageStyle}
-        >
-          <canvas
-            ref={canvasRef}
-            className="avatar-canvas"
-            aria-label={sourceLabel}
-          />
-
-          {loadState === 'loading' && (
-            <div className="avatar-loading-overlay">
-              <span>{t.avatarLoading}</span>
-            </div>
-          )}
-
-          {loadState === 'error' && (
-            <div className="avatar-loading-overlay">
-              <span>{t.avatarLoadError}</span>
-            </div>
-          )}
-
-          {lighting.enabled && effectsOpen && !isCompact && (
-            <LightHandle
-              value={lighting}
-              onChange={(next) => onConfigChange({ lighting: next })}
-              label={t.lightingHandle}
-              hint={t.lightingHint}
+      {enabled ? (
+        /* Avatar viewport frame */
+        <div className="avatar-frame-wrap">
+          <CropMarks state={tracking ? 'flash' : 'idle'} />
+          <div
+            ref={stageRef}
+            className={`avatar-viewport ${background === 'transparent' ? 'avatar-viewport--checker' : ''}`}
+            style={stageStyle}
+          >
+            <canvas
+              ref={canvasRef}
+              className="avatar-canvas"
+              aria-label={sourceLabel}
             />
-          )}
 
-          {dragging && (
-            <div className="avatar-drop-overlay" aria-hidden="true">
-              {t.avatarDropHere}
-            </div>
-          )}
+            {loadState === 'loading' && (
+              <div className="avatar-loading-overlay">
+                <span>{t.avatarLoading}</span>
+              </div>
+            )}
 
-          {/* Small floating mirrored camera PiP inside viewport when camera is running */}
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            playsInline
-            aria-label={t.cameraPreview}
-            className={`avatar-cam-pip ${cameraActive && showCameraPreview ? 'avatar-cam-pip--visible' : ''} ${trackingOptions.mirror ? 'avatar-cam-pip--mirror' : ''}`}
-          />
+            {loadState === 'error' && (
+              <div className="avatar-loading-overlay">
+                <span>{t.avatarLoadError}</span>
+              </div>
+            )}
 
-          {/* Quiet status corner label */}
-          {!isCompact && (
-            <div className="avatar-corner-meta">
-              <span>{sourceLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>{t.cameraStates[cameraStatusKey]}</span>
-            </div>
-          )}
+            {lighting.enabled && effectsOpen && !isCompact && (
+              <LightHandle
+                value={lighting}
+                onChange={(next) => onConfigChange({ lighting: next })}
+                label={t.lightingHandle}
+                hint={t.lightingHint}
+              />
+            )}
+
+            {dragging && (
+              <div className="avatar-drop-overlay" aria-hidden="true">
+                {t.avatarDropHere}
+              </div>
+            )}
+
+            {/* Small floating mirrored camera PiP inside viewport when camera is running */}
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              aria-label={t.cameraPreview}
+              className={`avatar-cam-pip ${cameraActive && showCameraPreview ? 'avatar-cam-pip--visible' : ''} ${trackingOptions.mirror ? 'avatar-cam-pip--mirror' : ''}`}
+            />
+
+            {/* Quiet status corner label */}
+            {!isCompact && (
+              <div className="avatar-corner-meta">
+                <span>{sourceLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t.cameraStates[cameraStatusKey]}</span>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="avatar-off-card">
+          <EyeOffIcon size={24} />
+          <span className="avatar-off-text">{t.avatarOffLabel}</span>
+        </div>
+      )}
 
       {/* Quick toolbar beneath avatar */}
       <div className={`avatar-quick-bar ${isCompact ? 'avatar-quick-bar--compact' : ''}`}>
-        <button
-          type="button"
-          className={`avatar-action-btn ${cameraActive ? 'avatar-action-btn--active' : ''}`}
-          disabled={!cameraActive && loadState !== 'ready'}
-          onClick={toggleCamera}
-        >
-          {cameraActive ? <CameraOffIcon size={15} /> : <CameraIcon size={15} />}
-          <span>{cameraActive ? t.stopCamera : t.startCamera}</span>
-        </button>
+        {onToggleEnabled && (
+          <button
+            type="button"
+            className={`avatar-action-btn avatar-toggle-btn ${!enabled ? 'avatar-action-btn--active' : ''}`}
+            aria-pressed={!enabled}
+            onClick={onToggleEnabled}
+          >
+            {enabled ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
+            <span>{enabled ? t.turnOffAvatar : t.turnOnAvatar}</span>
+          </button>
+        )}
 
-        {cameraActive && (
+        {enabled && (
+          <button
+            type="button"
+            className={`avatar-action-btn ${cameraActive ? 'avatar-action-btn--active' : ''}`}
+            disabled={!cameraActive && loadState !== 'ready'}
+            onClick={toggleCamera}
+          >
+            {cameraActive ? <CameraOffIcon size={15} /> : <CameraIcon size={15} />}
+            <span>{cameraActive ? t.stopCamera : t.startCamera}</span>
+          </button>
+        )}
+
+        {enabled && cameraActive && (
           <button
             type="button"
             className="avatar-action-btn"
@@ -574,7 +614,7 @@ export function AvatarStudio({
           </button>
         )}
 
-        {!isCompact && (
+        {enabled && !isCompact && (
           <>
             <button
               type="button"
@@ -623,6 +663,7 @@ export function AvatarStudio({
       </div>
 
       {/* Expression bar */}
+      {enabled && (
       <div className={`avatar-expressions ${isCompact ? 'avatar-expressions--compact' : ''}`} role="group" aria-label={t.expression}>
         {LIVE_EXPRESSIONS.map((expr, idx) => {
           const active = expression === expr;
@@ -641,6 +682,7 @@ export function AvatarStudio({
           );
         })}
       </div>
+      )}
 
       {notice && (
         <p className="avatar-alert" role="alert">
@@ -655,7 +697,7 @@ export function AvatarStudio({
       )}
 
       {/* Expandable effects & camera settings panel (Studio & Hero variants) */}
-      {!isCompact && effectsOpen && (
+      {enabled && !isCompact && effectsOpen && (
         <div className="avatar-effects-panel">
           <div className="avatar-tabs" role="tablist">
             <button
