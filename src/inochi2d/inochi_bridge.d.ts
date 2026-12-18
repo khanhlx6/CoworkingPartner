@@ -16,6 +16,14 @@ export interface InochiController {
   configureAnimationGroups?: (groups: InochiAnimationGroups) => Promise<void> | void;
   playIdleAnimations?: (names: string[], options?: { shuffle?: boolean }) => Promise<void> | void;
   playEmotionAnimation?: (emotion: string) => Promise<void> | void;
+  setParameter?: (parameterId: string, value: number) => Promise<void> | void;
+  setParameterVector?: (parameterId: string, valueX: number, valueY: number) => Promise<void> | void;
+  setEyeBlinkValue?: (
+    valueLeft: number,
+    valueRight?: number,
+    options?: { manual?: boolean },
+  ) => Promise<void> | void;
+  setExpressionPreset?: (name: string, options?: { weight?: number }) => Promise<void> | void;
   setLipSyncValue?: (
     value: number,
     options?: { viseme?: 'neutral' | 'a' | 'i' | 'u' | 'e' | 'o'; immediate?: boolean },

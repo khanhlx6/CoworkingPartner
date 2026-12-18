@@ -227,7 +227,9 @@ export interface TranslationCatalog {
   micStartHint: string;
   micStopHint: string;
   partnerAka: string;
+  partnerMidori: string;
   partnerCreditAka: string;
+  partnerCreditMidori: string;
   turnOffAvatar: string;
   turnOnAvatar: string;
   avatarOffLabel: string;
@@ -428,7 +430,9 @@ const vi: TranslationCatalog = {
   micStartHint: 'Bật nhận diện giọng nói',
   micStopHint: 'Tạm dừng micro',
   partnerAka: 'Aka (Inochi2D)',
+  partnerMidori: 'Midori (Inochi2D)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
+  partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
   turnOffAvatar: 'Tắt avatar',
   turnOnAvatar: 'Bật avatar',
   avatarOffLabel: 'Avatar đang tắt',
@@ -629,7 +633,9 @@ const ja: TranslationCatalog = {
   micStartHint: '音声入力を開始',
   micStopHint: 'マイクを一時停止',
   partnerAka: 'Aka (Inochi2D)',
+  partnerMidori: 'Midori (Inochi2D)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
+  partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
   turnOffAvatar: 'アバターオフ',
   turnOnAvatar: 'アバターオン',
   avatarOffLabel: 'アバターはオフです',
@@ -830,7 +836,9 @@ const en: TranslationCatalog = {
   micStartHint: 'Start voice input',
   micStopHint: 'Pause microphone',
   partnerAka: 'Aka (Inochi2D)',
+  partnerMidori: 'Midori (Inochi2D)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
+  partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
   turnOffAvatar: 'Turn off avatar',
   turnOnAvatar: 'Turn on avatar',
   avatarOffLabel: 'Avatar is off',

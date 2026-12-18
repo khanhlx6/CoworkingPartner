@@ -25,6 +25,7 @@ import { Inochi2DCanvas } from './Inochi2DCanvas.tsx';
 
 export const AKA_MODEL_URL = '/inochi2d/models/Aka.original-rig.inx';
 export const AKA_MOTION_URL = '/inochi2d/models/Aka.original.motion.json';
+export const MIDORI_MODEL_URL = '/inochi2d/models/Midori.inx';
 export const PARTNER_CLASSIC_URL = '/miko.mavatar';
 
 const AKA_SOURCE_URL = 'https://github.com/Inochi2D/example-models';
@@ -33,6 +34,7 @@ const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 
 export type PartnerAvatarSource =
   | { kind: 'aka' }
+  | { kind: 'midori' }
   | { kind: 'classic' }
   | { kind: 'file'; file: File; format: 'inx' | 'mavatar' };
 
@@ -92,7 +94,10 @@ export function PartnerAvatar({
   const stateRef = useRef({ speaking, getVoiceLevel, lighting, expression });
   stateRef.current = { speaking, getVoiceLevel, lighting, expression };
 
-  const isInochi = source.kind === 'aka' || (source.kind === 'file' && source.format === 'inx');
+  const isInochi =
+    source.kind === 'aka' ||
+    source.kind === 'midori' ||
+    (source.kind === 'file' && source.format === 'inx');
 
   // Manage object URL when user uploads a custom .inx file
   const customInxUrl = useMemo(() => {
@@ -211,9 +216,11 @@ export function PartnerAvatar({
   const sourceLabel =
     source.kind === 'aka'
       ? t.partnerAka
-      : source.kind === 'classic'
-        ? t.partnerClassic
-        : source.file.name;
+      : source.kind === 'midori'
+        ? t.partnerMidori
+        : source.kind === 'classic'
+          ? t.partnerClassic
+          : source.file.name;
 
   const statusText = !enabled
     ? t.avatarOffLabel
@@ -223,7 +230,12 @@ export function PartnerAvatar({
         ? t.speaking
         : t.ready;
 
-  const inochiModelUrl = source.kind === 'aka' ? AKA_MODEL_URL : customInxUrl ?? AKA_MODEL_URL;
+  const inochiModelUrl =
+    source.kind === 'aka'
+      ? AKA_MODEL_URL
+      : source.kind === 'midori'
+        ? MIDORI_MODEL_URL
+        : customInxUrl ?? AKA_MODEL_URL;
   const inochiMotionUrl = source.kind === 'aka' ? AKA_MOTION_URL : undefined;
 
   return (
@@ -374,6 +386,16 @@ export function PartnerAvatar({
                 </button>
                 <button
                   type="button"
+                  className={`avatar-action-btn ${source.kind === 'midori' ? 'avatar-action-btn--active' : ''}`}
+                  onClick={() => {
+                    setNotice(null);
+                    onSourceChange({ kind: 'midori' });
+                  }}
+                >
+                  <span>{t.partnerMidori}</span>
+                </button>
+                <button
+                  type="button"
                   className={`avatar-action-btn ${source.kind === 'classic' ? 'avatar-action-btn--active' : ''}`}
                   onClick={() => {
                     setNotice(null);
@@ -434,6 +456,13 @@ export function PartnerAvatar({
           {source.kind === 'aka' ? (
             <>
               <span>{t.partnerCreditAka} </span>
+              <a href={AKA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                Inochi2D
+              </a>
+            </>
+          ) : source.kind === 'midori' ? (
+            <>
+              <span>{t.partnerCreditMidori} </span>
               <a href={AKA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
                 Inochi2D
               </a>

@@ -50,12 +50,16 @@ import {
   UploadIcon,
 } from './Icons.tsx';
 
+import { Inochi2DCanvas, type InochiTrackingFrame } from './Inochi2DCanvas.tsx';
+
 const SAMPLE_URL = '/miko.mavatar';
+const MIDORI_MODEL_URL = '/inochi2d/models/Midori.inx';
+const INOCHI_SOURCE_URL = 'https://github.com/Inochi2D/example-models';
 const WORKER_URL = '/mediapipe/tracking-worker.js';
 const MIKO_TERMS_URL = 'https://miko.aituberonair.com/#terms';
 const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 
-export type AvatarSource = { kind: 'sample' } | { kind: 'file'; file: File };
+export type AvatarSource = { kind: 'sample' } | { kind: 'midori' } | { kind: 'file'; file: File };
 
 export interface AvatarStudioConfig {
   source: AvatarSource;
@@ -236,6 +240,8 @@ export function AvatarStudio({
   lightRef.current = lighting;
   const expressionRef = useRef(expression);
   expressionRef.current = expression;
+  const lastInochiTrackingRef = useRef(false);
+  const isMidori = source.kind === 'midori';
 
   const refreshDevices = useCallback(() => {
     void navigator.mediaDevices?.enumerateDevices?.().then(setDevices).catch(() => undefined);
@@ -297,9 +303,9 @@ export function AvatarStudio({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Load Miko sample or uploaded .mavatar archive into WebGL canvas
+  // Load Miko sample or uploaded .mavatar archive into WebGL canvas (skip for Inochi2D Midori)
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || isMidori) {
       loopRef.current?.stop();
       loopRef.current = null;
       avatarRef.current?.destroy();
@@ -384,7 +390,43 @@ export function AvatarStudio({
       instance?.destroy();
       avatarRef.current = null;
     };
-  }, [enabled, source, fit, onConfigChange]);
+  }, [enabled, isMidori, source, fit, onConfigChange]);
+
+  const getInochiTrackingFrame = useCallback((now: number, dt: number): InochiTrackingFrame => {
+    const ctrl = controlsRef.current;
+    const sampled = poseRef.current.sample(now, dt, ctrl.trackingOptions);
+    if (sampled.tracking !== lastInochiTrackingRef.current) {
+      lastInochiTrackingRef.current = sampled.tracking;
+      setTracking(sampled.tracking);
+    }
+
+    let level = 0;
+    let speaking = false;
+    if (ctrl.getLiveVoiceSpectrum) {
+      const bins = ctrl.getLiveVoiceSpectrum();
+      level = spectrumRmsLevel(bins, 1.8);
+      speaking = Boolean(ctrl.liveVoiceActive) || level > 0.06;
+    } else if (ctrl.micState === 'on') {
+      const v = micRef.current?.sample(ctrl.micGain, now);
+      level = v?.level ?? 0;
+      speaking = Boolean(v?.speaking);
+    }
+
+    const p = sampled.params;
+    return {
+      tracking: sampled.tracking,
+      headYaw: (p.angleX ?? 0) / 25,
+      headPitch: (p.angleY ?? 0) / 25,
+      headRoll: (p.angleZ ?? 0) / 25,
+      bodyYaw: (p.bodyAngleX ?? 0) / 12,
+      bodyRoll: (p.bodyAngleZ ?? 0) / 12,
+      eyeLeftBlink: 1 - (p.eyeLOpen ?? 1),
+      eyeRightBlink: 1 - (p.eyeROpen ?? 1),
+      gazeX: p.gazeX ?? 0,
+      voiceLevel: level,
+      speaking,
+    };
+  }, []);
 
   // Apply lighting live
   useEffect(() => {
@@ -474,7 +516,12 @@ export function AvatarStudio({
       : { backgroundColor: bgCss, backgroundImage: 'none' };
 
   const isCompact = variant === 'companion';
-  const sourceLabel = source.kind === 'sample' ? t.avatarSample : source.file.name;
+  const sourceLabel =
+    source.kind === 'sample'
+      ? t.avatarSample
+      : source.kind === 'midori'
+        ? t.partnerMidori
+        : source.file.name;
 
   return (
     <div
@@ -515,11 +562,24 @@ export function AvatarStudio({
             className={`avatar-viewport ${background === 'transparent' ? 'avatar-viewport--checker' : ''}`}
             style={stageStyle}
           >
-            <canvas
-              ref={canvasRef}
-              className="avatar-canvas"
-              aria-label={sourceLabel}
-            />
+            {isMidori ? (
+              <Inochi2DCanvas
+                modelUrl={MIDORI_MODEL_URL}
+                expression={expression}
+                speaking={Boolean(liveVoiceActive)}
+                thinking={false}
+                getTrackingFrame={getInochiTrackingFrame}
+                ariaLabel={sourceLabel}
+                cameraScale={isCompact ? 0.25 : 0.32}
+                onStateChange={setLoadState}
+              />
+            ) : (
+              <canvas
+                ref={canvasRef}
+                className="avatar-canvas"
+                aria-label={sourceLabel}
+              />
+            )}
 
             {loadState === 'loading' && (
               <div className="avatar-loading-overlay">
@@ -529,11 +589,11 @@ export function AvatarStudio({
 
             {loadState === 'error' && (
               <div className="avatar-loading-overlay">
-                <span>{t.avatarLoadError}</span>
+                <span>{isMidori ? t.inochiLoadError : t.avatarLoadError}</span>
               </div>
             )}
 
-            {lighting.enabled && effectsOpen && !isCompact && (
+            {!isMidori && lighting.enabled && effectsOpen && !isCompact && (
               <LightHandle
                 value={lighting}
                 onChange={(next) => onConfigChange({ lighting: next })}
@@ -618,6 +678,28 @@ export function AvatarStudio({
           <>
             <button
               type="button"
+              className={`avatar-action-btn ${source.kind === 'sample' ? 'avatar-action-btn--active' : ''}`}
+              onClick={() => {
+                setNotice(null);
+                onConfigChange({ source: { kind: 'sample' } });
+              }}
+            >
+              <span>{t.partnerClassic}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`avatar-action-btn ${source.kind === 'midori' ? 'avatar-action-btn--active' : ''}`}
+              onClick={() => {
+                setNotice(null);
+                onConfigChange({ source: { kind: 'midori' } });
+              }}
+            >
+              <span>{t.partnerMidori}</span>
+            </button>
+
+            <button
+              type="button"
               className={`avatar-action-btn ${effectsOpen ? 'avatar-action-btn--active' : ''}`}
               aria-expanded={effectsOpen}
               onClick={() => setEffectsOpen((v) => !v)}
@@ -634,19 +716,6 @@ export function AvatarStudio({
               <UploadIcon size={15} />
               <span>{t.avatarOpenFile}</span>
             </button>
-
-            {source.kind === 'file' && (
-              <button
-                type="button"
-                className="avatar-action-btn"
-                onClick={() => {
-                  setNotice(null);
-                  onConfigChange({ source: { kind: 'sample' } });
-                }}
-              >
-                <span>{t.avatarUseSample}</span>
-              </button>
-            )}
           </>
         )}
 
@@ -1036,6 +1105,15 @@ export function AvatarStudio({
               <span>{t.avatarCredit} </span>
               <a href={MIKO_TERMS_URL} target="_blank" rel="noopener noreferrer">
                 {t.avatarTerms}
+              </a>
+            </>
+          )}
+          {source.kind === 'midori' && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{t.partnerCreditMidori} </span>
+              <a href={INOCHI_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                Inochi2D
               </a>
             </>
           )}
