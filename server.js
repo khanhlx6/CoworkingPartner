@@ -191,7 +191,7 @@ const PROD_CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "connect-src 'self' blob: data:",
+  "connect-src 'self' blob: data: https://text.pollinations.ai",
   "img-src 'self' data: blob:",
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
@@ -334,7 +334,7 @@ async function handleRecap(req, res) {
 
     const apiKey = serverKey();
     if (!apiKey) {
-      return sendJson(res, 500, { error: 'Service is not configured.' });
+      return sendJson(res, 200, { takeaways: [], mode: 'free' });
     }
 
     try {

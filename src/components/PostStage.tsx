@@ -12,7 +12,7 @@ import {
   type AppLanguage,
   type TranslationCatalog,
 } from '../lib/i18n.ts';
-import { RECAP_MODEL_LABEL } from '../lib/recap.js';
+import { FREE_AI_LABEL } from '../lib/freeAi.ts';
 import {
   buildRecapMarkdown,
   formatClock,
@@ -169,7 +169,7 @@ export function PostStage({
             <span className="segmented-dot" aria-hidden="true" />
             <span>{t.sessionRecap}</span>
           </span>
-          <span className="model-badge">{t.recapBadge} {RECAP_MODEL_LABEL}</span>
+          <span className="model-badge">{t.recapBadge} {FREE_AI_LABEL}</span>
         </div>
 
         <div className="post-section">
@@ -248,7 +248,7 @@ export function PostStage({
           {recapLoading ? (
             <div className="recap-loading" aria-live="polite">
               <p className="recap-loading-label">
-                {t.generatingTakeaways} {RECAP_MODEL_LABEL}…
+                {t.generatingTakeaways} {FREE_AI_LABEL}…
               </p>
               <div className="recap-loading-lines" aria-hidden="true">
                 <div className="recap-line-track">
@@ -266,15 +266,6 @@ export function PostStage({
             <div className="inline-banner inline-banner--recap" role="alert">
               <span>{recapKeyError}</span>
               <div className="inline-banner-actions">
-                {isAiStudioHost && (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-compact"
-                    onClick={onChangeApiKey}
-                  >
-                    {t.changeApiKey}
-                  </button>
-                )}
                 <button type="button" className="btn-secondary btn-compact" onClick={onRetryRecap}>
                   {t.reconnect}
                 </button>

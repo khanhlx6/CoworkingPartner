@@ -1,9 +1,9 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
-*/
+ */
+import type { LiveExpression } from 'mesh-avatar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LiveAudioEngine } from './audio/liveAudio.ts';
 import {
   canShareScreen,
   captureJpegFrame,
@@ -16,25 +16,14 @@ import {
   saveAvatarBg,
   saveAvatarLighting,
 } from './avatar/settings.ts';
-import { ApiKeyModal } from './components/ApiKeyModal.tsx';
 import type { AvatarStudioConfig } from './components/AvatarStudio.tsx';
 import { CoWorkingIcon } from './components/Icons.tsx';
 import { LanguageToggle } from './components/LanguageToggle.tsx';
 import { LiveStage } from './components/LiveStage.tsx';
+import type { PartnerAvatarSource } from './components/PartnerAvatar.tsx';
 import { PipHud } from './components/PipHud.tsx';
 import { PostStage } from './components/PostStage.tsx';
 import { SetupStage } from './components/SetupStage.tsx';
-import { canOpenKeyPicker, isApiKeyError, useAiStudioKey } from './lib/aistudioKey.ts';
-import {
-  BrowserLiveSession,
-  type LiveSessionConfig,
-} from './lib/browserGemini.ts';
-import {
-  I18N,
-  loadLanguage,
-  saveLanguage,
-  type AppLanguage,
-} from './lib/i18n.ts';
 import {
   announceCompletedSpeakerRow,
   appendCaption,
@@ -45,11 +34,27 @@ import {
   type CaptionState,
   type TranscriptEntry,
 } from './lib/captions.js';
-import { mergeSessionSources, type GroundingSource } from './lib/grounding.js';
+import {
+  buildGreetingLine,
+  buildPartnerSystemPrompt,
+  freeAiChatReply,
+  generateFreeRecap,
+  type FreeAiTurn,
+} from './lib/freeAi.ts';
+import {
+  FreeSpeechRecognizer,
+  FreeVoiceSpeaker,
+  isSpeechRecognitionSupported,
+} from './lib/freeSpeech.ts';
+import {
+  I18N,
+  loadLanguage,
+  saveLanguage,
+  type AppLanguage,
+} from './lib/i18n.ts';
 import { formatClock, type PinnedFrame } from './lib/recapMarkdown.js';
 import {
   DEFAULT_FOCUS,
-  DEFAULT_VOICE,
   getFocusMode,
   type FocusId,
 } from './lib/voices.js';
@@ -69,13 +74,11 @@ type Stage = 'setup' | 'live' | 'post';
 interface RecapInput {
   focus: FocusId;
   transcript: TranscriptEntry[];
-  sources: GroundingSource[];
 }
 
 export function App() {
   const qaMode = useMemo(() => readQaMode(), []);
 
-  // Dedicated 360x200 Document PiP HUD standalone preview (?qa=pip-hud)
   if (qaMode === 'pip-hud') {
     const qaCap = buildQaCaptions();
     return (
@@ -111,19 +114,23 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
   const [stageExiting, setStageExiting] = useState(false);
   const [headerScrolled, setHeaderScrolled] = useState(false);
 
-  // Language & Avatar preferences (persisted in localStorage)
+  // Language & Dual-Avatar preferences
   const [language, setLanguageState] = useState<AppLanguage>(() => loadLanguage());
   const t = I18N[language];
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   const setLanguage = useCallback((next: AppLanguage) => {
     setLanguageState(next);
     saveLanguage(next);
+    recognizerRef.current?.setLanguage(next);
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
+  // Avatar 1 (You — camera-tracked)
   const [avatarConfig, setAvatarConfig] = useState<AvatarStudioConfig>(() => ({
     source: { kind: 'sample' },
     lighting: loadAvatarLighting(),
@@ -148,36 +155,26 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
     });
   }, []);
 
-  // Setup preferences (persisted across New session in memory)
+  // Avatar 2 (Partner — AI Miko Qipao from aituber-onair)
+  const [partnerSource, setPartnerSource] = useState<PartnerAvatarSource>({ kind: 'qipao' });
+  const [partnerExpression, setPartnerExpression] = useState<LiveExpression>('smile');
+  const [partnerSpeaking, setPartnerSpeaking] = useState(false);
+  const [partnerThinking, setPartnerThinking] = useState(false);
+  const [partnerCaption, setPartnerCaption] = useState('');
+  const [hasPartnerReplay, setHasPartnerReplay] = useState(false);
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  const voiceReplyRef = useRef(voiceReplyEnabled);
+  voiceReplyRef.current = voiceReplyEnabled;
+
+  // Session setup state
   const [focus, setFocus] = useState<FocusId>(DEFAULT_FOCUS);
-  const [enableSearch, setEnableSearch] = useState(true);
-
-  // Key picker / environment state
-  const {
-    isAiStudioHost,
-    hasKey,
-    setHasKey,
-    keyError,
-    setKeyError,
-    clearKeyError,
-    openKeyPicker,
-  } = useAiStudioKey({
-    disabled: Boolean(qaMode),
-    initialHasKey:
-      qaMode === 'missing-key' || qaMode === 'missing-key-modal'
-        ? false
-        : qaMode
-          ? true
-          : null,
-  });
-
-  const [keyModalOpen, setKeyModalOpen] = useState(qaMode === 'missing-key-modal');
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
 
   const [micBlocked, setMicBlocked] = useState(qaMode === 'mic-blocked');
   const [pickerCancelled, setPickerCancelled] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startingMode, setStartingMode] = useState<'screen' | 'mic' | null>(null);
-  const [startingStep, setStartingStep] = useState<'screen' | 'mic' | null>(null);
   const [screenShareSupported, setScreenShareSupported] = useState(() => canShareScreen());
 
   // Live session state
@@ -187,84 +184,216 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
     if (qaMode === 'live' || qaMode === 'live-pip') return true;
     return false;
   });
+  const hasScreenRef = useRef(hasScreen);
+  hasScreenRef.current = hasScreen;
+
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const [speechListening, setSpeechListening] = useState(false);
+  const [speechInterim, setSpeechInterim] = useState('');
+  const [speechSupported] = useState(() => isSpeechRecognitionSupported());
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
   const [elapsedSec, setElapsedSec] = useState(() => {
-    if (qaMode === 'live' || qaMode === 'live-pip' || qaMode === 'mobile-live') {
-      return 760;
-    }
-    if (qaMode === 'post' || qaMode === 'post-empty' || qaMode === 'post-loading') {
-      return 840;
-    }
+    if (qaMode === 'live' || qaMode === 'live-pip' || qaMode === 'mobile-live') return 760;
+    if (qaMode === 'post' || qaMode === 'post-empty' || qaMode === 'post-loading') return 840;
     return 0;
   });
+  const elapsedSecRef = useRef(elapsedSec);
+  elapsedSecRef.current = elapsedSec;
+
   const [cropFlash, setCropFlash] = useState(qaMode === 'live');
   const [videoFading, setVideoFading] = useState(false);
-  const [connectionLost, setConnectionLost] = useState(false);
-  const [liveKeyError, setLiveKeyError] = useState(false);
-  const [connectionMessage, setConnectionMessage] = useState<string | null>(null);
   const [activeSpeaker, setActiveSpeaker] = useState<'gemini' | 'you' | 'quiet'>(
-    qaMode === 'live' || qaMode === 'mobile-live' ? 'gemini' : 'quiet'
+    qaMode === 'live' || qaMode === 'mobile-live' ? 'gemini' : 'quiet',
   );
 
-  // Captions, grounded sources, pins, and recap
+  // Captions, pins, takeaways
   const [captionState, setCaptionState] = useState<CaptionState>(() => {
     if (qaMode === 'live' || qaMode === 'live-pip' || qaMode === 'mobile-live') {
       return buildQaCaptions();
     }
     return createCaptionState();
   });
-  const [latestSources, setLatestSources] = useState<GroundingSource[]>(() =>
-    qaMode === 'live' ? QA_SOURCES : []
-  );
-  const [sessionSources, setSessionSources] = useState<GroundingSource[]>(() =>
-    qaMode === 'post' || qaMode === 'live' ? QA_SOURCES : []
-  );
+  const captionStateRef = useRef(captionState);
+  captionStateRef.current = captionState;
+
   const [pins, setPins] = useState<PinnedFrame[]>(() => {
     if (qaMode === 'post') return buildQaPins();
     if (qaMode === 'live') return buildQaPins().slice(0, 2);
     return [];
   });
   const [takeaways, setTakeaways] = useState<string[]>(() =>
-    qaMode === 'post' ? QA_TAKEAWAYS : []
+    qaMode === 'post' ? QA_TAKEAWAYS : [],
   );
   const [recapLoading, setRecapLoading] = useState(qaMode === 'post-loading');
-  const [recapKeyError, setRecapKeyError] = useState<string | null>(null);
+  const [recapError, setRecapError] = useState<string | null>(null);
 
-  // Mutable live refs
-  const audioRef = useRef<LiveAudioEngine | null>(null);
-  const browserLiveRef = useRef<BrowserLiveSession | null>(null);
+  // Mutable refs for speech, history, media
+  const speakerRef = useRef<FreeVoiceSpeaker | null>(null);
+  const recognizerRef = useRef<FreeSpeechRecognizer | null>(null);
+  const chatHistoryRef = useRef<FreeAiTurn[]>([]);
+  const chatAbortRef = useRef<AbortController | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const sessionStartMsRef = useRef<number>(Date.now());
-  const mountedRef = useRef<boolean>(true);
-  const liveReadyRef = useRef<boolean>(false);
-  const endingRef = useRef<boolean>(false);
-  const mutedRef = useRef<boolean>(muted);
-  mutedRef.current = muted;
-  const hasScreenRef = useRef<boolean>(hasScreen);
-  hasScreenRef.current = hasScreen;
-  const captionStateRef = useRef<CaptionState>(captionState);
-  captionStateRef.current = captionState;
-  const elapsedSecRef = useRef<number>(elapsedSec);
-  elapsedSecRef.current = elapsedSec;
-  const cropFlashTimerRef = useRef<number>(0);
-  const stageTimerRef = useRef<number>(0);
-  const switchTimerRef = useRef<number>(0);
-  const switchingRef = useRef<boolean>(false);
-  const startingRef = useRef<boolean>(false);
-  const sessionIdRef = useRef<number>(0);
+  const mountedRef = useRef(true);
+  const stageTimerRef = useRef(0);
+  const switchTimerRef = useRef(0);
+  const cropFlashTimerRef = useRef(0);
   const recapAbortRef = useRef<AbortController | null>(null);
-  const recapGenRef = useRef<number>(0);
   const lastRecapInputRef = useRef<RecapInput | null>(null);
+  const userSpectrumRef = useRef(new Uint8Array(64));
 
-  // Keep viewport-based screen-share support accurate on resize
+  // Initialize free Web Speech TTS speaker once
+  useEffect(() => {
+    const speaker = new FreeVoiceSpeaker((isSpeaking) => {
+      if (!mountedRef.current) return;
+      setPartnerSpeaking(isSpeaking);
+      setActiveSpeaker((prev) => (isSpeaking ? 'gemini' : prev === 'gemini' ? 'quiet' : prev));
+    });
+    speakerRef.current = speaker;
+    return () => {
+      speaker.stop();
+      speakerRef.current = null;
+    };
+  }, []);
+
+  const appendPartnerMessage = useCallback(
+    (text: string, expression: LiveExpression) => {
+      setPartnerExpression(expression);
+      setPartnerCaption(text);
+      setActiveSpeaker('gemini');
+      setCaptionState((prev) => {
+        const next = appendCaption(prev, {
+          speaker: 'gemini',
+          text,
+          nowMs: Date.now(),
+          sessionStartMs: sessionStartMsRef.current,
+        });
+        return announceCompletedSpeakerRow(next, 'gemini');
+      });
+      chatHistoryRef.current = [
+        ...chatHistoryRef.current.slice(-12),
+        { role: 'assistant', text },
+      ];
+      if (voiceReplyRef.current && speakerRef.current) {
+        setHasPartnerReplay(true);
+        void speakerRef.current.speak(text, languageRef.current);
+      }
+    },
+    [],
+  );
+
+  const sendUserMessage = useCallback(
+    async (rawInput: string) => {
+      const text = rawInput.trim();
+      if (!text) return;
+
+      // Interrupt any ongoing partner speech so conversation feels responsive
+      speakerRef.current?.stop();
+      chatAbortRef.current?.abort();
+      const controller = new AbortController();
+      chatAbortRef.current = controller;
+
+      setStatusMessage(null);
+      setActiveSpeaker('you');
+      setCaptionState((prev) => {
+        const next = appendCaption(prev, {
+          speaker: 'you',
+          text,
+          nowMs: Date.now(),
+          sessionStartMs: sessionStartMsRef.current,
+        });
+        return announceCompletedSpeakerRow(next, 'you');
+      });
+
+      const historySnapshot = chatHistoryRef.current.slice(-6);
+      chatHistoryRef.current = [
+        ...chatHistoryRef.current.slice(-12),
+        { role: 'user', text },
+      ];
+
+      setPartnerThinking(true);
+      try {
+        const system = buildPartnerSystemPrompt(
+          focusRef.current,
+          languageRef.current,
+          hasScreenRef.current,
+        );
+        const reply = await freeAiChatReply({
+          system,
+          history: historySnapshot,
+          input: text,
+          language: languageRef.current,
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || chatAbortRef.current !== controller) return;
+        appendPartnerMessage(reply.text, reply.expression);
+      } catch (err) {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        const msg = err instanceof Error ? err.message : '';
+        const cat = I18N[languageRef.current];
+        if (msg.startsWith('RATE_LIMIT:')) {
+          const waitSec = Number(msg.split(':')[1]) || 30;
+          setStatusMessage(cat.rateLimitHint(waitSec));
+        } else {
+          setStatusMessage(cat.freeAiErrorHint);
+        }
+      } finally {
+        if (mountedRef.current && chatAbortRef.current === controller) {
+          chatAbortRef.current = null;
+          setPartnerThinking(false);
+        }
+      }
+    },
+    [appendPartnerMessage],
+  );
+
+  const sendUserMessageRef = useRef(sendUserMessage);
+  sendUserMessageRef.current = sendUserMessage;
+
+  // Initialize free Web Speech STT recognizer once
+  useEffect(() => {
+    const recognizer = new FreeSpeechRecognizer({
+      onInterim: (text) => {
+        if (!mountedRef.current) return;
+        setSpeechInterim(text);
+        if (text) setActiveSpeaker('you');
+      },
+      onFinal: (text) => {
+        if (!mountedRef.current) return;
+        setSpeechInterim('');
+        if (!mutedRef.current) {
+          void sendUserMessageRef.current(text);
+        }
+      },
+      onState: (listening, error) => {
+        if (!mountedRef.current) return;
+        setSpeechListening(listening);
+        if (error === 'blocked') {
+          setMicBlocked(true);
+          setMuted(true);
+          setStatusMessage(I18N[languageRef.current].micBlockedBanner);
+        } else if (error === 'unsupported') {
+          setStatusMessage(I18N[languageRef.current].speechUnsupported);
+        }
+      },
+    });
+    recognizerRef.current = recognizer;
+    return () => {
+      recognizer.stop();
+      recognizerRef.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     const onResize = () => setScreenShareSupported(canShareScreen());
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Header bottom border only when scrolled
   useEffect(() => {
     const onScroll = () => setHeaderScrolled(window.scrollY > 4);
     onScroll();
@@ -293,39 +422,28 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
   const triggerCropFlash = useCallback(() => {
     window.clearTimeout(cropFlashTimerRef.current);
     setCropFlash(true);
-    cropFlashTimerRef.current = window.setTimeout(() => {
-      setCropFlash(false);
-    }, 180);
-  }, []);
-
-  const sendContextToLive = useCallback((text: string) => {
-    if (!liveReadyRef.current) return;
-    browserLiveRef.current?.sendContext(text);
+    cropFlashTimerRef.current = window.setTimeout(() => setCropFlash(false), 180);
   }, []);
 
   const teardownLiveMedia = useCallback(() => {
-    liveReadyRef.current = false;
-    window.clearTimeout(switchTimerRef.current);
-    switchingRef.current = false;
-    setVideoFading(false);
-
-    if (browserLiveRef.current) {
-      browserLiveRef.current.close();
-      browserLiveRef.current = null;
-    }
-
-    if (audioRef.current) {
-      audioRef.current.dispose();
-      audioRef.current = null;
-    }
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    speakerRef.current?.stop();
+    recognizerRef.current?.stop();
+    setSpeechListening(false);
+    setSpeechInterim('');
+    setPartnerSpeaking(false);
+    setPartnerThinking(false);
 
     if (screenStreamRef.current) {
       stopMediaStream(screenStreamRef.current);
       screenStreamRef.current = null;
     }
     setScreenStream(null);
+    window.clearTimeout(switchTimerRef.current);
     window.clearTimeout(cropFlashTimerRef.current);
     setCropFlash(false);
+    setVideoFading(false);
   }, []);
 
   useEffect(() => {
@@ -334,157 +452,30 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
       mountedRef.current = false;
       window.clearTimeout(stageTimerRef.current);
       recapAbortRef.current?.abort();
-      recapAbortRef.current = null;
       teardownLiveMedia();
     };
   }, [teardownLiveMedia]);
 
-  const bindScreenTrackEnd = useCallback(
-    (stream: MediaStream) => {
-      const videoTrack = stream.getVideoTracks()[0];
-      if (!videoTrack) return;
-      videoTrack.addEventListener('ended', () => {
-        if (screenStreamRef.current !== stream) return;
-        screenStreamRef.current = null;
-        setScreenStream(null);
-        setHasScreen(false);
-        void browserLiveRef.current?.setVideoTrack(null);
-        sendContextToLive('The user stopped sharing their screen and is continuing with voice only.');
-      });
-    },
-    [sendContextToLive]
-  );
-
-  const openLiveTransport = useCallback(
-    (config: LiveSessionConfig, reconnecting = false) => {
-      liveReadyRef.current = false;
-      if (reconnecting) {
-        setConnectionMessage('Reconnecting…');
-      } else {
-        setConnectionLost(false);
-        setLiveKeyError(false);
-        setConnectionMessage(null);
-      }
-
-      // WebRTC-only live transport signaled via server.js POST /api/live/webrtc/start.
-      if (browserLiveRef.current) {
-        browserLiveRef.current.close();
-      }
-      const live = new BrowserLiveSession({
-        onReady: () => {
-          liveReadyRef.current = true;
-          setConnectionLost(false);
-          setLiveKeyError(false);
-          setConnectionMessage(null);
-        },
-        onRemoteStream: (stream) => {
-          audioRef.current?.attachRemoteStream(stream);
-        },
-        onAudio: (data) => {
-          audioRef.current?.playAudioChunk(data);
-          setActiveSpeaker('gemini');
-        },
-        onInputTranscription: (text, finished) => {
-          setActiveSpeaker('you');
-          setCaptionState((prev) =>
-            appendCaption(prev, {
-              speaker: 'you',
-              text,
-              nowMs: Date.now(),
-              sessionStartMs: sessionStartMsRef.current,
-            })
-          );
-          if (finished) {
-            setCaptionState((prev) => announceCompletedSpeakerRow(prev, 'you'));
-          }
-        },
-        onOutputTranscription: (text, finished) => {
-          setActiveSpeaker('gemini');
-          setCaptionState((prev) =>
-            appendCaption(prev, {
-              speaker: 'gemini',
-              text,
-              nowMs: Date.now(),
-              sessionStartMs: sessionStartMsRef.current,
-            })
-          );
-          if (finished) {
-            setCaptionState((prev) => announceCompletedSpeakerRow(prev, 'gemini'));
-          }
-        },
-        onInterrupted: () => {
-          audioRef.current?.interruptPlayback();
-          setCaptionState((prev) => announceCompletedSpeakerRow(prev, 'gemini'));
-          setActiveSpeaker('you');
-        },
-        onTurnComplete: () => {
-          setCaptionState((prev) => announceCompletedSpeakerRow(prev, 'gemini'));
-        },
-        onGrounding: (sources) => {
-          if (sources.length > 0) {
-            setLatestSources(sources.slice(0, 3));
-            setSessionSources((prev) => mergeSessionSources(prev, sources));
-          }
-        },
-        onError: ({ isKeyError: keyErr, message, code }) => {
-          liveReadyRef.current = false;
-          audioRef.current?.detachRemoteStream();
-          audioRef.current?.interruptPlayback();
-          if (code === 'MISSING_KEY') {
-            setHasKey(false);
-            teardownLiveMedia();
-            transitionToStage('setup');
-            setKeyModalOpen(true);
-            return;
-          }
-          if (!endingRef.current) {
-            setConnectionLost(true);
-            setLiveKeyError(keyErr);
-            setConnectionMessage(message);
-          }
-        },
-        onClosed: () => {
-          liveReadyRef.current = false;
-          audioRef.current?.detachRemoteStream();
-          audioRef.current?.interruptPlayback();
-          if (!endingRef.current) {
-            setConnectionLost(true);
-            setConnectionMessage((prev) => prev || 'Connection lost. Your transcript is saved.');
-          }
-        },
-      });
-      browserLiveRef.current = live;
-      void live.connect({
-        ...config,
-        micTrack: audioRef.current?.getMicTrack() ?? null,
-        videoTrack: screenStreamRef.current?.getVideoTracks()[0] ?? null,
-      });
-    },
-    [setHasKey, teardownLiveMedia, transitionToStage]
-  );
+  const bindScreenTrackEnd = useCallback((stream: MediaStream) => {
+    const videoTrack = stream.getVideoTracks()[0];
+    if (!videoTrack) return;
+    videoTrack.addEventListener('ended', () => {
+      if (screenStreamRef.current !== stream) return;
+      screenStreamRef.current = null;
+      setScreenStream(null);
+      setHasScreen(false);
+    });
+  }, []);
 
   const beginLiveSession = useCallback(
     async (withScreen: boolean) => {
-      if (startingRef.current) return;
-
-      if (hasKey === false) {
-        setKeyModalOpen(true);
-        return;
-      }
-
-      startingRef.current = true;
-      teardownLiveMedia();
-      const mySessionId = ++sessionIdRef.current;
+      if (starting) return;
       setStarting(true);
       setStartingMode(withScreen ? 'screen' : 'mic');
-      setStartingStep(withScreen ? 'screen' : 'mic');
       setMicBlocked(false);
       setPickerCancelled(false);
-      clearKeyError();
-      endingRef.current = false;
-
-      const isStale = () =>
-        !mountedRef.current || endingRef.current || sessionIdRef.current !== mySessionId;
+      setStatusMessage(null);
+      teardownLiveMedia();
 
       try {
         let acquiredScreen: MediaStream | null = null;
@@ -494,393 +485,217 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
           } catch {
             acquiredScreen = null;
           }
-          if (isStale()) {
-            stopMediaStream(acquiredScreen);
-            return;
-          }
           if (!acquiredScreen) {
             setPickerCancelled(true);
             return;
           }
-        }
-
-        setStartingStep('mic');
-        const engine = new LiveAudioEngine();
-        try {
-          await engine.start();
-        } catch {
-          stopMediaStream(acquiredScreen);
-          engine.dispose();
-          if (mountedRef.current && sessionIdRef.current === mySessionId) {
-            setMicBlocked(true);
-          }
-          return;
-        }
-        if (isStale()) {
-          stopMediaStream(acquiredScreen);
-          engine.dispose();
-          return;
-        }
-
-        // Discard screen stream if the user clicked the browser's "Stop sharing" bar during the mic prompt.
-        if (acquiredScreen && acquiredScreen.getVideoTracks()[0]?.readyState !== 'live') {
-          stopMediaStream(acquiredScreen);
-          acquiredScreen = null;
-        }
-
-        audioRef.current = engine;
-        screenStreamRef.current = acquiredScreen;
-        setScreenStream(acquiredScreen);
-        setHasScreen(Boolean(acquiredScreen));
-        if (acquiredScreen) {
+          screenStreamRef.current = acquiredScreen;
+          setScreenStream(acquiredScreen);
+          setHasScreen(true);
           bindScreenTrackEnd(acquiredScreen);
+        } else {
+          setHasScreen(false);
         }
 
         sessionStartMsRef.current = Date.now();
+        chatHistoryRef.current = [];
         setElapsedSec(0);
         setMuted(false);
-        setConnectionLost(false);
-        setLiveKeyError(false);
-        setConnectionMessage(null);
+        mutedRef.current = false;
         setActiveSpeaker('quiet');
         setCaptionState(createCaptionState());
-        setLatestSources([]);
-        setSessionSources([]);
         setPins([]);
         setTakeaways([]);
         setRecapLoading(false);
-        setRecapKeyError(null);
+        setRecapError(null);
+        setPartnerCaption('');
 
-        openLiveTransport({
-          focus,
-          voiceName: DEFAULT_VOICE,
-          enableSearch,
-          hasScreen: Boolean(acquiredScreen),
-          language,
-        });
+        // Start browser speech recognition if available (non-blocking if unsupported)
+        if (isSpeechRecognitionSupported()) {
+          recognizerRef.current?.start(languageRef.current);
+        } else {
+          setMuted(true);
+          mutedRef.current = true;
+        }
 
         transitionToStage('live');
+
+        // Greet the user immediately with the partner avatar (no API key / no wait!)
+        const greeting = buildGreetingLine(languageRef.current, focusRef.current);
+        window.setTimeout(() => {
+          if (!mountedRef.current) return;
+          appendPartnerMessage(greeting.text, greeting.expression);
+        }, 260);
       } finally {
-        if (sessionIdRef.current === mySessionId) {
-          startingRef.current = false;
-          if (mountedRef.current) {
-            setStarting(false);
-            setStartingMode(null);
-            setStartingStep(null);
-          }
+        if (mountedRef.current) {
+          setStarting(false);
+          setStartingMode(null);
         }
       }
     },
-    [
-      bindScreenTrackEnd,
-      clearKeyError,
-      enableSearch,
-      focus,
-      hasKey,
-      language,
-      openLiveTransport,
-      teardownLiveMedia,
-      transitionToStage,
-    ]
+    [appendPartnerMessage, bindScreenTrackEnd, starting, teardownLiveMedia, transitionToStage],
   );
 
-  // Elapsed session clock on Live stage (pauses while disconnected)
+  // Elapsed session clock on Live stage
   useEffect(() => {
-    if (stage !== 'live' || qaMode || connectionLost || liveKeyError) return;
-    const id = window.setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-    }, 1000);
+    if (stage !== 'live' || qaMode) return;
+    const id = window.setInterval(() => setElapsedSec((prev) => prev + 1), 1000);
     return () => window.clearInterval(id);
-  }, [stage, qaMode, connectionLost, liveKeyError]);
+  }, [stage, qaMode]);
 
-  // Screen video streams natively over the negotiated WebRTC RTP video track;
-  // pulse the subtle 180ms crop-mark heartbeat at 1 Hz while live streaming.
+  // Subtle crop-mark heartbeat while sharing screen
   useEffect(() => {
     if (stage !== 'live' || qaMode || !hasScreen) return;
-
-    const pulseCropMark = () => {
-      if (!hasScreenRef.current || !liveReadyRef.current) return;
-      triggerCropFlash();
-    };
-
-    const initialTimer = window.setTimeout(pulseCropMark, 350);
-    const interval = window.setInterval(pulseCropMark, 1000);
-    return () => {
-      window.clearTimeout(initialTimer);
-      window.clearInterval(interval);
-    };
+    const id = window.setInterval(() => {
+      if (hasScreenRef.current) triggerCropFlash();
+    }, 1500);
+    return () => window.clearInterval(id);
   }, [stage, qaMode, hasScreen, triggerCropFlash]);
 
   const handleToggleMute = useCallback(() => {
-    const next = !mutedRef.current;
-    mutedRef.current = next;
-    setMuted(next);
-    audioRef.current?.setMuted(next);
+    if (!isSpeechRecognitionSupported()) {
+      setStatusMessage(I18N[languageRef.current].speechUnsupported);
+      return;
+    }
+    const nextMuted = !mutedRef.current;
+    mutedRef.current = nextMuted;
+    setMuted(nextMuted);
+    if (nextMuted) {
+      recognizerRef.current?.stop();
+    } else {
+      recognizerRef.current?.start(languageRef.current);
+    }
+  }, []);
+
+  const handleToggleVoiceReply = useCallback(() => {
+    setVoiceReplyEnabled((prev) => {
+      const next = !prev;
+      if (!next) speakerRef.current?.stop();
+      return next;
+    });
   }, []);
 
   const handleSwitchWindow = useCallback(async () => {
-    if (qaMode || switchingRef.current) return;
-    switchingRef.current = true;
-    const mySessionId = sessionIdRef.current;
+    if (qaMode) return;
     let nextStream: MediaStream | null = null;
     try {
       nextStream = await requestScreenStream();
     } catch {
-      switchingRef.current = false;
       return;
     }
-    if (!nextStream) {
-      switchingRef.current = false;
-      return;
-    }
-    if (
-      !mountedRef.current ||
-      endingRef.current ||
-      mySessionId !== sessionIdRef.current ||
-      nextStream.getVideoTracks()[0]?.readyState !== 'live'
-    ) {
-      stopMediaStream(nextStream);
-      switchingRef.current = false;
-      return;
-    }
-
+    if (!nextStream) return;
     setVideoFading(true);
     window.clearTimeout(switchTimerRef.current);
     switchTimerRef.current = window.setTimeout(() => {
-      switchingRef.current = false;
-      if (
-        !mountedRef.current ||
-        endingRef.current ||
-        mySessionId !== sessionIdRef.current ||
-        nextStream.getVideoTracks()[0]?.readyState !== 'live'
-      ) {
-        stopMediaStream(nextStream);
-        setVideoFading(false);
-        return;
-      }
       const oldStream = screenStreamRef.current;
       screenStreamRef.current = nextStream;
       setScreenStream(nextStream);
       setHasScreen(true);
       bindScreenTrackEnd(nextStream);
-      void browserLiveRef.current?.setVideoTrack(nextStream.getVideoTracks()[0] ?? null);
       stopMediaStream(oldStream);
-
-      sendContextToLive('The user switched to a new window or screen.');
       setVideoFading(false);
     }, 180);
-  }, [bindScreenTrackEnd, qaMode, sendContextToLive]);
+  }, [bindScreenTrackEnd, qaMode]);
 
   const handlePinFrame = useCallback((): string | null => {
-    let dataUrl = '';
-    if (qaMode) {
-      const canvas = document.querySelector<HTMLCanvasElement>('.artboard-video');
-      const captured = captureJpegFrame(canvas, 1280, 0.85);
-      dataUrl = captured?.dataUrl || '';
-    } else {
-      const captured = captureJpegFrame(videoRef.current, 1280, 0.85);
-      dataUrl = captured?.dataUrl || '';
-    }
+    const captured = qaMode
+      ? captureJpegFrame(document.querySelector<HTMLCanvasElement>('.artboard-video'), 1280, 0.85)
+      : captureJpegFrame(videoRef.current, 1280, 0.85);
+    const dataUrl = captured?.dataUrl || '';
     if (!dataUrl) return null;
-
-    const recentCaptions = getRecentCaptionPair(captionStateRef.current);
     const nextPin: PinnedFrame = {
       id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       imageUrl: dataUrl,
       timestampSec: elapsedSecRef.current,
-      captions: recentCaptions,
+      captions: getRecentCaptionPair(captionStateRef.current),
     };
     setPins((prev) => [...prev, nextPin]);
     return dataUrl;
   }, [qaMode]);
 
-  const handleReconnect = useCallback(() => {
-    if (endingRef.current) return;
-    if (qaMode) {
-      setConnectionLost(false);
-      setLiveKeyError(false);
-      setConnectionMessage(null);
-      return;
-    }
-    audioRef.current?.detachRemoteStream();
-    audioRef.current?.interruptPlayback();
-    if (browserLiveRef.current) {
-      browserLiveRef.current.close();
-      browserLiveRef.current = null;
-    }
-    openLiveTransport(
-      {
-        focus,
-        voiceName: DEFAULT_VOICE,
-        enableSearch,
-        hasScreen: hasScreenRef.current,
-        language,
-      },
-      true
-    );
-  }, [enableSearch, focus, language, openLiveTransport, qaMode]);
-
   const runRecapGeneration = useCallback(
     async (input: RecapInput) => {
       recapAbortRef.current?.abort();
-      const myGen = ++recapGenRef.current;
-
       if (input.transcript.length === 0) {
         setTakeaways([]);
-        setRecapKeyError(null);
+        setRecapError(null);
         setRecapLoading(false);
         return;
       }
-
       const controller = new AbortController();
       recapAbortRef.current = controller;
-      const timeoutId = window.setTimeout(() => controller.abort(), 35_000);
-
       setTakeaways([]);
-      setRecapKeyError(null);
+      setRecapError(null);
       setRecapLoading(true);
-
       try {
-        const response = await fetch('/api/recap', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const items = await generateFreeRecap({
+          focus: input.focus,
+          language: languageRef.current,
+          transcript: input.transcript,
           signal: controller.signal,
-          body: JSON.stringify({
-            focus: input.focus,
-            transcript: input.transcript,
-            sources: input.sources,
-            language,
-          }),
         });
-        if (!mountedRef.current || myGen !== recapGenRef.current) return;
-        const contentType = response.headers.get('content-type') || '';
-        if (response.ok && contentType.includes('application/json')) {
-          const data = (await response.json()) as {
-            takeaways?: string[];
-            keyError?: boolean;
-            error?: string;
-          };
-          if (!mountedRef.current || myGen !== recapGenRef.current) return;
-          setTakeaways(Array.isArray(data.takeaways) ? data.takeaways : []);
-          if (data.keyError) {
-            setRecapKeyError(
-              canOpenKeyPicker()
-                ? 'Could not generate takeaways with the current API key.'
-                : data.error || 'Could not generate takeaways. Please try again.'
-            );
-          }
-        } else {
-          const errData = contentType.includes('application/json')
-            ? ((await response.json().catch(() => null)) as { error?: string } | null)
-            : null;
-          if (!mountedRef.current || myGen !== recapGenRef.current) return;
-          if (canOpenKeyPicker() && isApiKeyError(null, response.status)) {
-            setRecapKeyError('Could not generate takeaways with the current API key.');
-          } else {
-            setRecapKeyError(
-              errData?.error || 'Could not generate takeaways right now. Click Retry to try again.'
-            );
-          }
-        }
-      } catch (err) {
-        if (!mountedRef.current || myGen !== recapGenRef.current) return;
-        if (canOpenKeyPicker() && isApiKeyError(err)) {
-          setRecapKeyError('Could not generate takeaways with the selected API key.');
-        } else {
-          const isTimeout = err instanceof DOMException && err.name === 'AbortError';
-          setRecapKeyError(
-            isTimeout
-              ? 'Generating takeaways timed out. Click Retry to try again.'
-              : 'Could not generate takeaways. Check your connection and click Retry.'
-          );
-        }
+        if (!mountedRef.current || recapAbortRef.current !== controller) return;
+        setTakeaways(items);
+      } catch {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setRecapError(I18N[languageRef.current].freeAiErrorHint);
       } finally {
-        window.clearTimeout(timeoutId);
-        if (recapAbortRef.current === controller) {
+        if (mountedRef.current && recapAbortRef.current === controller) {
           recapAbortRef.current = null;
-        }
-        if (mountedRef.current && myGen === recapGenRef.current) {
           setRecapLoading(false);
         }
       }
     },
-    [language]
+    [],
   );
 
   const handleEndSession = useCallback(async () => {
-    if (endingRef.current) return;
-    endingRef.current = true;
-
     if (qaMode) {
       setTakeaways(QA_TAKEAWAYS);
       setRecapLoading(false);
-      setRecapKeyError(null);
+      setRecapError(null);
       transitionToStage('post');
       return;
     }
-
     const recapInput: RecapInput = {
       focus,
       transcript: getFullTranscript(captionStateRef.current),
-      sources: sessionSources,
     };
     lastRecapInputRef.current = recapInput;
-
     teardownLiveMedia();
     transitionToStage('post');
     await runRecapGeneration(recapInput);
-  }, [focus, qaMode, runRecapGeneration, sessionSources, teardownLiveMedia, transitionToStage]);
+  }, [focus, qaMode, runRecapGeneration, teardownLiveMedia, transitionToStage]);
 
   const handleRetryRecap = useCallback(() => {
-    if (lastRecapInputRef.current) {
-      void runRecapGeneration(lastRecapInputRef.current);
-    }
+    if (lastRecapInputRef.current) void runRecapGeneration(lastRecapInputRef.current);
   }, [runRecapGeneration]);
-
-  const handleOpenNativePicker = useCallback(async (): Promise<boolean> => {
-    if (!canOpenKeyPicker()) return false;
-    setKeyModalOpen(false);
-    await openKeyPicker(Boolean(hasKey));
-    return true;
-  }, [hasKey, openKeyPicker]);
-
-  const handleSelectApiKey = useCallback(() => {
-    void openKeyPicker(false);
-  }, [openKeyPicker]);
-
-  const handleChangeApiKey = useCallback(() => {
-    void openKeyPicker(true).then((linked) => {
-      if (linked) {
-        setKeyError(null);
-      }
-    });
-  }, [openKeyPicker, setKeyError]);
 
   const handleNewSession = useCallback(() => {
     recapAbortRef.current?.abort();
     recapAbortRef.current = null;
-    recapGenRef.current++;
-    endingRef.current = false;
     setPickerCancelled(false);
     setMicBlocked(false);
-    setConnectionLost(false);
-    setLiveKeyError(false);
-    setConnectionMessage(null);
+    setStatusMessage(null);
     setRecapLoading(false);
-    setRecapKeyError(null);
+    setRecapError(null);
     transitionToStage('setup');
   }, [transitionToStage]);
 
-  const handleSwitchWindowClick = useCallback(() => {
-    void handleSwitchWindow();
-  }, [handleSwitchWindow]);
-
-  const handleEndSessionClick = useCallback(() => {
-    void handleEndSession();
-  }, [handleEndSession]);
-
-  const getUserSpectrum = useCallback(() => audioRef.current?.getUserFrequencyData() ?? null, []);
-  const getGeminiSpectrum = useCallback(() => audioRef.current?.getGeminiFrequencyData() ?? null, []);
+  const getPartnerVoiceLevel = useCallback(() => speakerRef.current?.getLevel() ?? 0, []);
+  const getGeminiSpectrum = useCallback(() => speakerRef.current?.getSpectrum() ?? null, []);
+  const getUserSpectrum = useCallback(() => {
+    const arr = userSpectrumRef.current;
+    if (speechInterim && speechListening) {
+      const tNow = performance.now() * 0.01;
+      for (let i = 0; i < arr.length; i++) {
+        arr[i] = Math.round((0.4 + 0.6 * Math.abs(Math.sin(tNow + i * 0.4))) * 180);
+      }
+    } else {
+      arr.fill(0);
+    }
+    return arr;
+  }, [speechInterim, speechListening]);
 
   const focusLabel = t.focusLabels[getFocusMode(focus).id] ?? getFocusMode(focus).label;
 
@@ -898,8 +713,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
               <span className="live-meta">
                 <span className="live-meta-dot" aria-hidden="true" />
                 <span>
-                  {focusLabel}
-                  {enableSearch ? ` · ${t.searchOn}` : ''} · {formatClock(elapsedSec)}
+                  {focusLabel} · {formatClock(elapsedSec)}
                 </span>
               </span>
             </div>
@@ -915,24 +729,21 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
             t={t}
             avatarConfig={avatarConfig}
             onAvatarConfigChange={handleAvatarConfigChange}
+            partnerSource={partnerSource}
+            onPartnerSourceChange={setPartnerSource}
+            partnerExpression={partnerExpression}
+            onPartnerExpressionChange={setPartnerExpression}
             focus={focus}
             onFocusChange={setFocus}
-            enableSearch={enableSearch}
-            onEnableSearchChange={setEnableSearch}
-            isAiStudioHost={isAiStudioHost}
-            hasKey={hasKey}
-            keyError={keyError}
+            voiceReplyEnabled={voiceReplyEnabled}
+            onVoiceReplyEnabledChange={setVoiceReplyEnabled}
             micBlocked={micBlocked}
             screenShareSupported={screenShareSupported}
             pickerCancelled={pickerCancelled}
             starting={starting}
             startingMode={startingMode}
-            startingStep={startingStep}
-            onSelectApiKey={handleSelectApiKey}
-            onChangeApiKey={handleChangeApiKey}
-            onOpenKeyModal={() => setKeyModalOpen(true)}
+            onStartConversation={() => void beginLiveSession(false)}
             onShareScreenAndStart={() => void beginLiveSession(true)}
-            onStartMicOnly={() => void beginLiveSession(false)}
           />
         </main>
       )}
@@ -942,6 +753,23 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
           t={t}
           avatarConfig={avatarConfig}
           onAvatarConfigChange={handleAvatarConfigChange}
+          partnerSource={partnerSource}
+          onPartnerSourceChange={setPartnerSource}
+          partnerExpression={partnerExpression}
+          onPartnerExpressionChange={setPartnerExpression}
+          partnerSpeaking={partnerSpeaking}
+          partnerThinking={partnerThinking}
+          partnerCaption={partnerCaption}
+          hasPartnerReplay={hasPartnerReplay}
+          voiceReplyEnabled={voiceReplyEnabled}
+          onToggleVoiceReply={handleToggleVoiceReply}
+          onReplayPartner={() => void speakerRef.current?.replay()}
+          onStopPartnerSpeech={() => speakerRef.current?.stop()}
+          getPartnerVoiceLevel={getPartnerVoiceLevel}
+          speechListening={speechListening}
+          speechInterim={speechInterim}
+          speechSupported={speechSupported}
+          onSendText={(text) => void sendUserMessage(text)}
           stageClassName={`app-stage ${stageExiting ? 'app-stage--exiting' : 'app-stage--entering'}`}
           screenStream={screenStream}
           hasScreen={hasScreen}
@@ -950,37 +778,21 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
           pinCount={pins.length}
           cropFlash={cropFlash}
           videoFading={videoFading}
-          connectionLost={connectionLost}
-          liveKeyError={liveKeyError}
-          connectionMessage={connectionMessage}
-          isAiStudioHost={isAiStudioHost}
-          latestSources={latestSources}
+          statusMessage={statusMessage}
           captionRows={getVisibleRows(captionState)}
           captionAnnouncements={captionState.completedAnnouncements}
           activeSpeaker={activeSpeaker}
           videoRef={videoRef}
           getUserSpectrum={qaMode ? undefined : getUserSpectrum}
           getGeminiSpectrum={qaMode ? undefined : getGeminiSpectrum}
-          userSampleRate={audioRef.current?.getUserSampleRate() ?? 16000}
-          geminiSampleRate={audioRef.current?.getGeminiSampleRate() ?? 24000}
-          qaMockCanvas={
-            qaMode === 'live' || qaMode === 'live-pip'
-              ? 'pricing-card'
-              : null
-          }
-          qaGeminiLevels={
-            qaMode === 'live' || qaMode === 'mobile-live' ? QA_GEMINI_RULER_LEVELS : null
-          }
-          qaUserLevels={
-            qaMode === 'live' || qaMode === 'mobile-live' ? QA_USER_RULER_LEVELS : null
-          }
+          qaMockCanvas={qaMode === 'live' || qaMode === 'live-pip' ? 'pricing-card' : null}
+          qaGeminiLevels={qaMode === 'live' || qaMode === 'mobile-live' ? QA_GEMINI_RULER_LEVELS : null}
+          qaUserLevels={qaMode === 'live' || qaMode === 'mobile-live' ? QA_USER_RULER_LEVELS : null}
           qaForceInPip={qaMode === 'live-pip'}
           onToggleMute={handleToggleMute}
-          onSwitchWindow={handleSwitchWindowClick}
+          onSwitchWindow={() => void handleSwitchWindow()}
           onPinFrame={handlePinFrame}
-          onChangeApiKey={handleChangeApiKey}
-          onReconnect={handleReconnect}
-          onEnd={handleEndSessionClick}
+          onEnd={() => void handleEndSession()}
         />
       )}
 
@@ -993,24 +805,17 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
             focusLabel={focusLabel}
             durationSec={elapsedSec}
             pins={pins}
-            sources={sessionSources}
+            sources={qaMode === 'post' ? QA_SOURCES : []}
             takeaways={takeaways}
             recapLoading={recapLoading}
-            recapKeyError={recapKeyError}
-            isAiStudioHost={isAiStudioHost}
-            onChangeApiKey={handleChangeApiKey}
+            recapKeyError={recapError}
+            isAiStudioHost={false}
+            onChangeApiKey={() => {}}
             onRetryRecap={handleRetryRecap}
             onNewSession={handleNewSession}
           />
         </main>
       )}
-      <ApiKeyModal
-        t={t}
-        open={keyModalOpen}
-        hasKey={hasKey !== false}
-        onClose={() => setKeyModalOpen(false)}
-        onOpenKeyPicker={handleOpenNativePicker}
-      />
     </div>
   );
 }

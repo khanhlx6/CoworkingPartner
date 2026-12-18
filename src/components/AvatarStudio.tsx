@@ -72,6 +72,8 @@ export interface AvatarStudioProps {
   getLiveVoiceSpectrum?: () => Uint8Array | null;
   liveVoiceActive?: boolean;
   allowHotkeys?: boolean;
+  title?: string;
+  hideCredit?: boolean;
 }
 
 function LightHandle({
@@ -176,6 +178,8 @@ export function AvatarStudio({
   getLiveVoiceSpectrum,
   liveVoiceActive = false,
   allowHotkeys = true,
+  title,
+  hideCredit = false,
 }: AvatarStudioProps) {
   const { source, lighting, background, fit, expression, trackingOptions } = config;
   const goodSourceRef = useRef<AvatarSource>(source);
@@ -474,6 +478,15 @@ export function AvatarStudio({
       }}
       onDrop={handleDrop}
     >
+      {title && (
+        <div className="avatar-role-header">
+          <span className="avatar-role-title">{title}</span>
+          <span className={`avatar-role-status ${tracking ? 'avatar-role-status--active' : ''}`}>
+            {t.cameraStates[cameraStatusKey]}
+          </span>
+        </div>
+      )}
+
       {/* Avatar viewport frame */}
       <div className="avatar-frame-wrap">
         <CropMarks state={tracking ? 'flash' : 'idle'} />
@@ -972,7 +985,7 @@ export function AvatarStudio({
         </div>
       )}
 
-      {!isCompact && (
+      {!isCompact && !hideCredit && (
         <p className="avatar-credit-line">
           <span>{t.avatarPrivacy}</span>
           {source.kind === 'sample' && (

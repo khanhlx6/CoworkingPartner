@@ -1,17 +1,19 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
-*/
-// Setup stage: studio cutting-mat canvas with yellow monospace wordmark,
-// muted pine segmented controls & search toggle inside the deep forest stage.
+ */
+// Setup stage: dual-avatar preview (You with camera tracking + AI Partner Miko Qipao),
+// focus selector, voice output toggle, and instant keyless start CTAs.
 
+import type { LiveExpression } from 'mesh-avatar';
 import React, { useRef } from 'react';
+import { FREE_AI_LABEL } from '../lib/freeAi.ts';
 import type { AppLanguage, TranslationCatalog } from '../lib/i18n.ts';
-import { RECAP_MODEL_LABEL } from '../lib/recap.js';
 import { FOCUS_MODES, type FocusId } from '../lib/voices.js';
 import { AvatarStudio, type AvatarStudioConfig } from './AvatarStudio.tsx';
-import { CoWorkingIcon, KeyIcon } from './Icons.tsx';
+import { CoWorkingIcon } from './Icons.tsx';
 import { LanguageToggle } from './LanguageToggle.tsx';
+import { PartnerAvatar, type PartnerAvatarSource } from './PartnerAvatar.tsx';
 
 export interface SetupStageProps {
   language: AppLanguage;
@@ -19,24 +21,21 @@ export interface SetupStageProps {
   t: TranslationCatalog;
   avatarConfig: AvatarStudioConfig;
   onAvatarConfigChange: (patch: Partial<AvatarStudioConfig>) => void;
+  partnerSource: PartnerAvatarSource;
+  onPartnerSourceChange: (source: PartnerAvatarSource) => void;
+  partnerExpression: LiveExpression;
+  onPartnerExpressionChange: (expr: LiveExpression) => void;
   focus: FocusId;
   onFocusChange: (focus: FocusId) => void;
-  enableSearch: boolean;
-  onEnableSearchChange: (enabled: boolean) => void;
-  isAiStudioHost: boolean;
-  hasKey: boolean | null;
-  keyError: string | null;
+  voiceReplyEnabled: boolean;
+  onVoiceReplyEnabledChange: (enabled: boolean) => void;
   micBlocked: boolean;
   screenShareSupported: boolean;
   pickerCancelled: boolean;
   starting: boolean;
   startingMode?: 'screen' | 'mic' | null;
-  startingStep?: 'screen' | 'mic' | null;
-  onSelectApiKey: () => void;
-  onChangeApiKey: () => void;
-  onOpenKeyModal: () => void;
+  onStartConversation: () => void;
   onShareScreenAndStart: () => void;
-  onStartMicOnly: () => void;
 }
 
 export function SetupStage({
@@ -45,33 +44,22 @@ export function SetupStage({
   t,
   avatarConfig,
   onAvatarConfigChange,
+  partnerSource,
+  onPartnerSourceChange,
+  partnerExpression,
+  onPartnerExpressionChange,
   focus,
   onFocusChange,
-  enableSearch,
-  onEnableSearchChange,
-  isAiStudioHost,
-  hasKey,
-  keyError,
+  voiceReplyEnabled,
+  onVoiceReplyEnabledChange,
   micBlocked,
   screenShareSupported,
   pickerCancelled,
   starting,
   startingMode = null,
-  startingStep = null,
-  onChangeApiKey,
-  onOpenKeyModal,
+  onStartConversation,
   onShareScreenAndStart,
-  onStartMicOnly,
 }: SetupStageProps) {
-  const missingKey = hasKey === false;
-  const ctaDisabled = starting;
-  const startingLabel =
-    startingStep === 'screen'
-      ? t.selectScreenStep
-      : startingStep === 'mic'
-        ? t.allowMicStep
-        : t.starting;
-
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleRadioKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -109,23 +97,10 @@ export function SetupStage({
 
         <div className="setup-header-actions">
           <LanguageToggle language={language} onChange={onLanguageChange} t={t} />
-          <button
-            type="button"
-            className={`header-key-btn header-key-btn--setup ${missingKey ? 'header-key-btn--missing' : ''}`}
-            onClick={onOpenKeyModal}
-          >
-            {missingKey ? (
-              <>
-                <KeyIcon size={16} />
-                <span>{t.addApiKey}</span>
-              </>
-            ) : (
-              <>
-                <span className="header-key-dot" aria-hidden="true" />
-                <span>{t.apiKey}</span>
-              </>
-            )}
-          </button>
+          <span className="free-ai-status-badge">
+            <span className="header-key-dot" aria-hidden="true" />
+            <span>{t.freeAiBadge}</span>
+          </span>
         </div>
       </header>
 
@@ -156,117 +131,90 @@ export function SetupStage({
           </div>
 
           <div className="toolbar-search-group">
-            <span id="search-switch-label" className="toolbar-label">
-              {t.groundSearch}
+            <span id="voice-switch-label" className="toolbar-label">
+              {t.voiceReply}
             </span>
             <button
               type="button"
               role="switch"
-              aria-checked={enableSearch}
-              aria-labelledby="search-switch-label"
-              className={`toggle-switch ${enableSearch ? 'toggle-switch--on' : ''}`}
-              onClick={() => onEnableSearchChange(!enableSearch)}
+              aria-checked={voiceReplyEnabled}
+              aria-labelledby="voice-switch-label"
+              className={`toggle-switch ${voiceReplyEnabled ? 'toggle-switch--on' : ''}`}
+              onClick={() => onVoiceReplyEnabledChange(!voiceReplyEnabled)}
             >
               <span className="toggle-switch-knob" />
             </button>
           </div>
         </div>
 
-        <div className="setup-split">
-          <div className="setup-avatar-col">
+        {/* Dual-avatar studio preview: You (camera tracking) + Partner (AI Miko Qipao) */}
+        <div className="dual-setup-grid">
+          <div className="dual-avatar-slot">
             <AvatarStudio
               t={t}
+              title={t.youAvatarTitle}
               config={avatarConfig}
               onConfigChange={onAvatarConfigChange}
               variant="studio"
             />
           </div>
 
-          <div className="setup-action-col">
-            <div className="empty-artboard empty-artboard--split">
-              {keyError && (
-                <div className="inline-banner inline-banner--picker" role="alert">
-                  <span>{keyError}</span>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-compact"
-                    onClick={isAiStudioHost ? onChangeApiKey : onOpenKeyModal}
-                  >
-                    {isAiStudioHost ? t.changeApiKey : t.apiKey}
-                  </button>
-                </div>
-              )}
-
-              {!keyError && micBlocked && (
-                <div className="inline-banner" role="alert">
-                  {t.micBlockedBanner}
-                </div>
-              )}
-
-              <div className="setup-cta-stack">
-                {!screenShareSupported ? (
-                  <>
-                    <p className="artboard-note">{t.screenShareDesktopOnly}</p>
-                    <button
-                      type="button"
-                      className="btn-primary setup-cta-btn"
-                      disabled={ctaDisabled}
-                      onClick={onStartMicOnly}
-                    >
-                      {starting ? startingLabel : t.shareMicOnly}
-                    </button>
-                  </>
-                ) : pickerCancelled ? (
-                  <>
-                    <p className="artboard-note">{t.noScreenShared}</p>
-                    <button
-                      type="button"
-                      className="btn-primary setup-cta-btn"
-                      disabled={ctaDisabled}
-                      onClick={onShareScreenAndStart}
-                    >
-                      {starting && startingMode === 'screen' ? startingLabel : t.chooseScreen}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-outline setup-cta-btn"
-                      disabled={ctaDisabled}
-                      onClick={onStartMicOnly}
-                    >
-                      {starting && startingMode === 'mic' ? startingLabel : t.shareMicOnly}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="btn-primary setup-cta-btn"
-                      disabled={ctaDisabled}
-                      onClick={onShareScreenAndStart}
-                    >
-                      {starting && startingMode === 'screen' ? startingLabel : t.shareScreen}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-outline setup-cta-btn"
-                      disabled={ctaDisabled}
-                      onClick={onStartMicOnly}
-                    >
-                      {starting && startingMode === 'mic' ? startingLabel : t.shareMicOnly}
-                    </button>
-                  </>
-                )}
-                <p className="setup-disclaimer">{t.disclaimer}</p>
-              </div>
-            </div>
-
-            <p className="model-caption setup-model-caption">
-              {t.takeawaysCaption} {RECAP_MODEL_LABEL}
-            </p>
+          <div className="dual-avatar-slot">
+            <PartnerAvatar
+              t={t}
+              source={partnerSource}
+              onSourceChange={onPartnerSourceChange}
+              lighting={avatarConfig.lighting}
+              background={avatarConfig.background}
+              fit={avatarConfig.fit}
+              expression={partnerExpression}
+              onExpressionChange={onPartnerExpressionChange}
+              speaking={false}
+              variant="setup"
+            />
           </div>
+        </div>
+
+        <div className="setup-bottom-actions">
+          {micBlocked && (
+            <div className="inline-banner" role="alert">
+              {t.micBlockedBanner}
+            </div>
+          )}
+
+          {pickerCancelled && (
+            <div className="inline-banner" role="status">
+              {t.noScreenShared}
+            </div>
+          )}
+
+          <div className="setup-cta-row">
+            <button
+              type="button"
+              className="btn-primary setup-cta-btn-wide"
+              disabled={starting}
+              onClick={onStartConversation}
+            >
+              {starting && startingMode === 'mic' ? t.starting : t.startSession}
+            </button>
+
+            {screenShareSupported && (
+              <button
+                type="button"
+                className="btn-outline setup-cta-btn-wide"
+                disabled={starting}
+                onClick={onShareScreenAndStart}
+              >
+                {starting && startingMode === 'screen' ? t.starting : t.shareScreen}
+              </button>
+            )}
+          </div>
+
+          <p className="setup-disclaimer">
+            {t.noKeyNeeded} · {FREE_AI_LABEL}
+          </p>
         </div>
       </div>
     </section>
   );
 }
-

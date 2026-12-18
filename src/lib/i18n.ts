@@ -202,6 +202,29 @@ export interface TranslationCatalog {
   micTestHint: string;
   micGain: string;
   effectsToggle: string;
+  // Dual avatars & free AI (no API key)
+  youAvatarTitle: string;
+  partnerAvatarTitle: string;
+  partnerName: string;
+  partnerQipao: string;
+  partnerClassic: string;
+  freeAiBadge: string;
+  noKeyNeeded: string;
+  voiceReply: string;
+  voiceOn: string;
+  startSession: string;
+  messagePlaceholder: string;
+  send: string;
+  listening: string;
+  thinking: string;
+  speaking: string;
+  replay: string;
+  stopSpeaking: string;
+  rateLimitHint: (sec: number) => string;
+  freeAiErrorHint: string;
+  speechUnsupported: string;
+  micStartHint: string;
+  micStopHint: string;
 }
 
 const vi: TranslationCatalog = {
@@ -253,7 +276,7 @@ const vi: TranslationCatalog = {
   durationLessThanMin: '< 1 phút',
   durationMinutes: (n) => `${n} phút`,
   you: 'Bạn',
-  gemini: 'Gemini',
+  gemini: 'Miko (AI)',
   ready: 'Sẵn sàng',
   disconnected: 'Mất kết nối',
   captionsPlaceholder: 'Phụ đề sẽ hiển thị tại đây.',
@@ -375,6 +398,28 @@ const vi: TranslationCatalog = {
   micTestHint: 'Chế độ thử khẩu hình cục bộ bằng micro khi chưa bắt đầu phiên.',
   micGain: 'Độ khuếch đại mic',
   effectsToggle: 'Hiệu ứng & ánh sáng',
+  youAvatarTitle: 'Bạn (Camera)',
+  partnerAvatarTitle: 'Người đối thoại (AI)',
+  partnerName: 'Miko',
+  partnerQipao: 'Miko Qipao',
+  partnerClassic: 'Miko Classic',
+  freeAiBadge: 'AI miễn phí · Không cần key',
+  noKeyNeeded: 'Dùng AI miễn phí từ AITuber OnAir (Gemini Nano / Pollinations), không cần API key.',
+  voiceReply: 'Đọc câu trả lời',
+  voiceOn: 'Giọng đọc bật',
+  startSession: 'Bắt đầu trò chuyện',
+  messagePlaceholder: 'Nhập tin nhắn hoặc nói qua micro…',
+  send: 'Gửi',
+  listening: 'Đang nghe…',
+  thinking: 'Đang nghĩ…',
+  speaking: 'Đang nói…',
+  replay: 'Nghe lại',
+  stopSpeaking: 'Dừng đọc',
+  rateLimitHint: (sec) => `AI miễn phí đang giới hạn tốc độ. Vui lòng đợi khoảng ${sec} giây rồi gửi lại.`,
+  freeAiErrorHint: 'Không kết nối được AI miễn phí lúc này. Hãy thử gửi lại sau ít giây.',
+  speechUnsupported: 'Trình duyệt này chưa hỗ trợ nhận diện giọng nói tự động. Bạn vẫn có thể gõ tin nhắn.',
+  micStartHint: 'Bật nhận diện giọng nói',
+  micStopHint: 'Tạm dừng micro',
 };
 
 const ja: TranslationCatalog = {
@@ -426,7 +471,7 @@ const ja: TranslationCatalog = {
   durationLessThanMin: '1分未満',
   durationMinutes: (n) => `${n}分`,
   you: 'あなた',
-  gemini: 'Gemini',
+  gemini: 'ミコ (AI)',
   ready: '待機中',
   disconnected: '切断されました',
   captionsPlaceholder: '字幕はここに表示されます。',
@@ -548,6 +593,28 @@ const ja: TranslationCatalog = {
   micTestHint: 'セッション開始前にマイク音量で口パクを試せます。',
   micGain: 'マイク感度',
   effectsToggle: 'エフェクト & 光源',
+  youAvatarTitle: 'あなた (カメラ)',
+  partnerAvatarTitle: '対話相手 (AI)',
+  partnerName: 'ミコ',
+  partnerQipao: 'ミコ チャイナ服',
+  partnerClassic: 'ミコ 通常',
+  freeAiBadge: '無料AI · キー不要',
+  noKeyNeeded: 'AITuber OnAir の無料AI（Gemini Nano / Pollinations）を使用。APIキーは不要です。',
+  voiceReply: '音声で読み上げる',
+  voiceOn: '読み上げオン',
+  startSession: 'セッション開始',
+  messagePlaceholder: 'メッセージを入力、またはマイクで話す…',
+  send: '送信',
+  listening: '聞き取り中…',
+  thinking: '考え中…',
+  speaking: '話し中…',
+  replay: 'もう一度聞く',
+  stopSpeaking: '停止',
+  rateLimitHint: (sec) => `無料AIの送信間隔制限中です。約${sec}秒後に再送信してください。`,
+  freeAiErrorHint: '無料AIに接続できませんでした。少し待って再試行してください。',
+  speechUnsupported: 'このブラウザは音声入力に未対応です。テキスト入力をご利用ください。',
+  micStartHint: '音声入力を開始',
+  micStopHint: 'マイクを一時停止',
 };
 
 const en: TranslationCatalog = {
@@ -599,7 +666,7 @@ const en: TranslationCatalog = {
   durationLessThanMin: '< 1 min',
   durationMinutes: (n) => `${n} min`,
   you: 'You',
-  gemini: 'Gemini',
+  gemini: 'Miko (AI)',
   ready: 'Ready',
   disconnected: 'Disconnected',
   captionsPlaceholder: 'Captions appear here.',
@@ -721,6 +788,28 @@ const en: TranslationCatalog = {
   micTestHint: 'Test local microphone lip-sync before starting a session.',
   micGain: 'Mic gain',
   effectsToggle: 'Effects & light',
+  youAvatarTitle: 'You (Camera)',
+  partnerAvatarTitle: 'Partner (AI)',
+  partnerName: 'Miko',
+  partnerQipao: 'Miko Qipao',
+  partnerClassic: 'Miko Classic',
+  freeAiBadge: 'Free AI · No key',
+  noKeyNeeded: 'Powered by AITuber OnAir free AI (Gemini Nano / Pollinations) — no API key needed.',
+  voiceReply: 'Speak replies aloud',
+  voiceOn: 'Voice on',
+  startSession: 'Start conversation',
+  messagePlaceholder: 'Type a message or speak into your mic…',
+  send: 'Send',
+  listening: 'Listening…',
+  thinking: 'Thinking…',
+  speaking: 'Speaking…',
+  replay: 'Replay',
+  stopSpeaking: 'Stop',
+  rateLimitHint: (sec) => `Free AI rate limit reached. Please wait about ${sec}s and send again.`,
+  freeAiErrorHint: 'Could not reach the free AI right now. Please try again shortly.',
+  speechUnsupported: 'Voice recognition is not supported in this browser. You can still type messages.',
+  micStartHint: 'Start voice input',
+  micStopHint: 'Pause microphone',
 };
 
 export const I18N: Record<AppLanguage, TranslationCatalog> = { vi, ja, en };
