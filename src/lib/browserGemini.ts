@@ -25,6 +25,7 @@ export interface LiveSessionConfig {
   voiceName: string;
   enableSearch: boolean;
   hasScreen: boolean;
+  language?: 'vi' | 'ja' | 'en';
   micTrack?: MediaStreamTrack | null;
   videoTrack?: MediaStreamTrack | null;
 }
@@ -166,6 +167,7 @@ export class BrowserLiveSession {
       voiceName: safeVoice,
       enableSearch: config.enableSearch === true,
       hasScreen: config.hasScreen !== false,
+      language: config.language === 'ja' || config.language === 'en' ? config.language : 'vi',
       micTrack: config.micTrack ?? null,
       videoTrack: config.videoTrack ?? null,
     };
@@ -343,6 +345,7 @@ export class BrowserLiveSession {
             voiceName: nextConfig.voiceName,
             enableSearch: nextConfig.enableSearch,
             hasScreen: nextConfig.hasScreen,
+            language: nextConfig.language ?? 'vi',
             carryContext: carryContext.trim().slice(0, 1200),
             offerSdp,
           }),

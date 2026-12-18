@@ -18,5 +18,5 @@ export const FOCUS_IDS: Set<string>;
 export function getFocusMode(focusId: string): FocusMode;
 export function buildSystemInstruction(
   focusId: string,
-  options?: { hasScreen?: boolean; enableSearch?: boolean }
+  options?: { hasScreen?: boolean; enableSearch?: boolean; language?: 'vi' | 'ja' | 'en' }
 ): string;

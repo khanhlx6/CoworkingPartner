@@ -21,8 +21,15 @@ export function escapeXmlData(value) {
     .replace(/>/g, '&gt;');
 }
 
-export function buildRecapPrompt({ focus, transcript, sources }) {
+const RECAP_LANGUAGE_RULE = {
+  vi: 'Write every takeaway in natural Vietnamese (tiếng Việt có dấu).',
+  ja: 'Write every takeaway in natural Japanese (日本語).',
+  en: 'Write every takeaway in clear English.',
+};
+
+export function buildRecapPrompt({ focus, transcript, sources, language }) {
   const safeFocus = typeof focus === 'string' && FOCUS_IDS.has(focus) ? focus : DEFAULT_FOCUS;
+  const safeLanguage = language === 'ja' || language === 'en' ? language : 'vi';
   const mode = getFocusMode(safeFocus);
 
   const rawTranscript = Array.isArray(transcript) ? transcript : [];
@@ -53,6 +60,7 @@ export function buildRecapPrompt({ focus, transcript, sources }) {
   const systemInstruction = [
     `Summarize the concrete decisions, edits, and next steps from this ${mode.label.toLowerCase()} co-working session.`,
     'Return 3 to 5 crisp, actionable bullet takeaways in plain language.',
+    RECAP_LANGUAGE_RULE[safeLanguage],
     'Each takeaway should be a single specific sentence reflecting what was actually decided or noticed in the transcript.',
     'Do not use em-dashes, markdown bullet prefixes, or generic filler.',
   ].join('\n');

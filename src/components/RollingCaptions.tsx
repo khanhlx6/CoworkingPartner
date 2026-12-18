@@ -14,15 +14,26 @@ interface RollingCaptionsProps {
   announcements?: CaptionAnnouncement[];
   density?: 'normal' | 'compact';
   className?: string;
+  youLabel?: string;
+  geminiLabel?: string;
+  emptyText?: string;
 }
 
 interface SingleCaptionRowProps {
   row: CaptionRow;
   isOldestOfThree: boolean;
   isExiting?: boolean;
+  youLabel: string;
+  geminiLabel: string;
 }
 
-function SingleCaptionRow({ row, isOldestOfThree, isExiting = false }: SingleCaptionRowProps) {
+function SingleCaptionRow({
+  row,
+  isOldestOfThree,
+  isExiting = false,
+  youLabel,
+  geminiLabel,
+}: SingleCaptionRowProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLSpanElement | null>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -42,7 +53,7 @@ function SingleCaptionRow({ row, isOldestOfThree, isExiting = false }: SingleCap
     return () => observer.disconnect();
   }, [row.text]);
 
-  const speakerLabel = row.speaker === 'gemini' ? 'Gemini' : 'You';
+  const speakerLabel = row.speaker === 'gemini' ? geminiLabel : youLabel;
   const speakerClass = row.speaker === 'gemini' ? 'caption-speaker--gemini' : 'caption-speaker--you';
 
   return (
@@ -75,6 +86,9 @@ export function RollingCaptions({
   announcements = [],
   density = 'normal',
   className = '',
+  youLabel = 'You',
+  geminiLabel = 'Gemini',
+  emptyText = 'Captions appear here.',
 }: RollingCaptionsProps) {
   const visibleRows = rows.slice(-3);
   const topRow = visibleRows[0] ?? null;
@@ -142,7 +156,7 @@ export function RollingCaptions({
     >
       <div className={`captions-viewport ${rolling ? 'captions-viewport--rolling' : ''}`}>
         {visibleRows.length === 0 ? (
-          <div className="caption-empty">Captions appear here.</div>
+          <div className="caption-empty">{emptyText}</div>
         ) : (
           <>
             {exitingRow && (
@@ -151,6 +165,8 @@ export function RollingCaptions({
                 row={exitingRow}
                 isOldestOfThree
                 isExiting
+                youLabel={youLabel}
+                geminiLabel={geminiLabel}
               />
             )}
             {visibleRows.map((row, idx) => (
@@ -158,6 +174,8 @@ export function RollingCaptions({
                 key={row.id}
                 row={row}
                 isOldestOfThree={visibleRows.length === 3 && idx === 0}
+                youLabel={youLabel}
+                geminiLabel={geminiLabel}
               />
             ))}
           </>

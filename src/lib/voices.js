@@ -34,14 +34,22 @@ export function getFocusMode(focusId) {
   return FOCUS_MODES.find((m) => m.id === focusId) || FOCUS_MODES[0];
 }
 
+const LANGUAGE_INSTRUCTIONS = {
+  vi: 'Always respond in natural, conversational Vietnamese (tiếng Việt có dấu) unless the user asks for another language.',
+  ja: 'Always respond in natural, concise Japanese (日本語) unless the user asks for another language.',
+  en: 'Respond in natural, concise English unless the user asks for another language.',
+};
+
 export function buildSystemInstruction(focusId, options = {}) {
   const mode = getFocusMode(focusId);
   const hasScreen = options.hasScreen !== false;
   const enableSearch = options.enableSearch !== false;
+  const language = options.language === 'ja' || options.language === 'en' ? options.language : 'vi';
 
   const lines = [
     'You are a sharp, collaborative Staff Designer and Product Peer sitting beside the user while they work.',
     `Current workspace focus: ${mode.label}. ${mode.guidance}`,
+    LANGUAGE_INSTRUCTIONS[language],
     '',
     'How to collaborate:',
     '1. Respect working silence. Never fill quiet editing stretches with unprompted chatter, status remarks, or filler. Speak when the user talks to you, when you are walking through slides or frames together, or when they ask you to watch for a specific change.',

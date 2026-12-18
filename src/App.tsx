@@ -10,8 +10,16 @@ import {
   requestScreenStream,
   stopMediaStream,
 } from './audio/screenCapture.ts';
+import {
+  loadAvatarBg,
+  loadAvatarLighting,
+  saveAvatarBg,
+  saveAvatarLighting,
+} from './avatar/settings.ts';
 import { ApiKeyModal } from './components/ApiKeyModal.tsx';
+import type { AvatarStudioConfig } from './components/AvatarStudio.tsx';
 import { CoWorkingIcon } from './components/Icons.tsx';
+import { LanguageToggle } from './components/LanguageToggle.tsx';
 import { LiveStage } from './components/LiveStage.tsx';
 import { PipHud } from './components/PipHud.tsx';
 import { PostStage } from './components/PostStage.tsx';
@@ -21,6 +29,12 @@ import {
   BrowserLiveSession,
   type LiveSessionConfig,
 } from './lib/browserGemini.ts';
+import {
+  I18N,
+  loadLanguage,
+  saveLanguage,
+  type AppLanguage,
+} from './lib/i18n.ts';
 import {
   announceCompletedSpeakerRow,
   appendCaption,
@@ -96,6 +110,43 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
   const [stage, setStage] = useState<Stage>(initialStage);
   const [stageExiting, setStageExiting] = useState(false);
   const [headerScrolled, setHeaderScrolled] = useState(false);
+
+  // Language & Avatar preferences (persisted in localStorage)
+  const [language, setLanguageState] = useState<AppLanguage>(() => loadLanguage());
+  const t = I18N[language];
+
+  const setLanguage = useCallback((next: AppLanguage) => {
+    setLanguageState(next);
+    saveLanguage(next);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  const [avatarConfig, setAvatarConfig] = useState<AvatarStudioConfig>(() => ({
+    source: { kind: 'sample' },
+    lighting: loadAvatarLighting(),
+    background: loadAvatarBg(),
+    fit: 'contain',
+    expression: 'neutral',
+    trackingOptions: {
+      mirror: true,
+      sensitivity: 1,
+      smoothing: 0.35,
+      bodyTracking: false,
+      armsTracking: false,
+    },
+  }));
+
+  const handleAvatarConfigChange = useCallback((patch: Partial<AvatarStudioConfig>) => {
+    setAvatarConfig((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.lighting) saveAvatarLighting(patch.lighting);
+      if (patch.background !== undefined) saveAvatarBg(patch.background);
+      return next;
+    });
+  }, []);
 
   // Setup preferences (persisted across New session in memory)
   const [focus, setFocus] = useState<FocusId>(DEFAULT_FOCUS);
@@ -505,6 +556,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
           voiceName: DEFAULT_VOICE,
           enableSearch,
           hasScreen: Boolean(acquiredScreen),
+          language,
         });
 
         transitionToStage('live');
@@ -525,6 +577,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
       enableSearch,
       focus,
       hasKey,
+      language,
       openLiveTransport,
       teardownLiveMedia,
       transitionToStage,
@@ -661,10 +714,11 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
         voiceName: DEFAULT_VOICE,
         enableSearch,
         hasScreen: hasScreenRef.current,
+        language,
       },
       true
     );
-  }, [enableSearch, focus, openLiveTransport, qaMode]);
+  }, [enableSearch, focus, language, openLiveTransport, qaMode]);
 
   const runRecapGeneration = useCallback(
     async (input: RecapInput) => {
@@ -695,6 +749,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
             focus: input.focus,
             transcript: input.transcript,
             sources: input.sources,
+            language,
           }),
         });
         if (!mountedRef.current || myGen !== recapGenRef.current) return;
@@ -749,7 +804,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
         }
       }
     },
-    []
+    [language]
   );
 
   const handleEndSession = useCallback(async () => {
@@ -827,7 +882,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
   const getUserSpectrum = useCallback(() => audioRef.current?.getUserFrequencyData() ?? null, []);
   const getGeminiSpectrum = useCallback(() => audioRef.current?.getGeminiFrequencyData() ?? null, []);
 
-  const focusLabel = getFocusMode(focus).label;
+  const focusLabel = t.focusLabels[getFocusMode(focus).id] ?? getFocusMode(focus).label;
 
   return (
     <div className={`app-shell ${stage === 'live' ? 'app-shell--live' : 'app-shell--studio'}`}>
@@ -836,14 +891,15 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
           <div className="header-inner">
             <span className="wordmark">
               <CoWorkingIcon size={26} className="wordmark-icon" />
-              <span>Co-working partner</span>
+              <span>{t.appName}</span>
             </span>
             <div className="header-status">
+              <LanguageToggle language={language} onChange={setLanguage} t={t} compact />
               <span className="live-meta">
                 <span className="live-meta-dot" aria-hidden="true" />
                 <span>
                   {focusLabel}
-                  {enableSearch ? ' · Search on' : ''} · {formatClock(elapsedSec)}
+                  {enableSearch ? ` · ${t.searchOn}` : ''} · {formatClock(elapsedSec)}
                 </span>
               </span>
             </div>
@@ -854,6 +910,11 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
       {stage === 'setup' && (
         <main className={`app-stage ${stageExiting ? 'app-stage--exiting' : 'app-stage--entering'}`}>
           <SetupStage
+            language={language}
+            onLanguageChange={setLanguage}
+            t={t}
+            avatarConfig={avatarConfig}
+            onAvatarConfigChange={handleAvatarConfigChange}
             focus={focus}
             onFocusChange={setFocus}
             enableSearch={enableSearch}
@@ -878,6 +939,9 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
 
       {stage === 'live' && (
         <LiveStage
+          t={t}
+          avatarConfig={avatarConfig}
+          onAvatarConfigChange={handleAvatarConfigChange}
           stageClassName={`app-stage ${stageExiting ? 'app-stage--exiting' : 'app-stage--entering'}`}
           screenStream={screenStream}
           hasScreen={hasScreen}
@@ -923,6 +987,9 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
       {stage === 'post' && (
         <main className={`app-stage ${stageExiting ? 'app-stage--exiting' : 'app-stage--entering'}`}>
           <PostStage
+            language={language}
+            onLanguageChange={setLanguage}
+            t={t}
             focusLabel={focusLabel}
             durationSec={elapsedSec}
             pins={pins}
@@ -938,6 +1005,7 @@ function WorkspaceApp({ qaMode }: { qaMode: ReturnType<typeof readQaMode> }) {
         </main>
       )}
       <ApiKeyModal
+        t={t}
         open={keyModalOpen}
         hasKey={hasKey !== false}
         onClose={() => setKeyModalOpen(false)}

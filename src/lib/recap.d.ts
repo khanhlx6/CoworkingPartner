@@ -17,6 +17,7 @@ export function buildRecapPrompt(params: {
   focus: string;
   transcript: Array<Pick<TranscriptEntry, 'speaker' | 'text'>>;
   sources?: GroundingSource[];
+  language?: 'vi' | 'ja' | 'en';
 }): {
   systemInstruction: string;
   prompt: string;

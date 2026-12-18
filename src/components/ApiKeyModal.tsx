@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
 */
 import React, { useEffect, useRef, useState } from 'react';
+import type { TranslationCatalog } from '../lib/i18n.ts';
 import { RECAP_MODEL_LABEL } from '../lib/recap.js';
 import { CloseIcon, ExternalLinkIcon, KeyIcon } from './Icons.tsx';
 
 interface ApiKeyModalProps {
+  t: TranslationCatalog;
   open: boolean;
   hasKey: boolean;
   onClose: () => void;
@@ -14,6 +16,7 @@ interface ApiKeyModalProps {
 }
 
 export function ApiKeyModal({
+  t,
   open,
   hasKey,
   onClose,
@@ -75,17 +78,17 @@ export function ApiKeyModal({
           <div className="key-modal-title-group">
             <span className={`key-status-pill ${hasKey ? 'key-status-pill--connected' : 'key-status-pill--missing'}`}>
               <span className="key-status-dot" aria-hidden="true" />
-              <span>{hasKey ? 'API key connected' : 'No API key added'}</span>
+              <span>{hasKey ? t.keyConnected : t.keyMissing}</span>
             </span>
             <h2 id="coworking-key-modal-title" className="key-modal-title">
-              {hasKey ? 'Gemini API key' : 'Link your Gemini API key'}
+              {hasKey ? t.keyModalTitleConnected : t.keyModalTitleMissing}
             </h2>
           </div>
           <button
             type="button"
             className="key-modal-close"
             onClick={onClose}
-            aria-label="Close API key dialog"
+            aria-label={t.keyModalClose}
           >
             <CloseIcon size={18} />
           </button>
@@ -93,21 +96,16 @@ export function ApiKeyModal({
 
         <div className="key-modal-body">
           <p className="key-modal-copy">
-            Use a <strong>Gemini API key</strong> from a Google Cloud project with{' '}
-            <strong>billing enabled</strong> and access to <strong>Gemini Live</strong> (real-time
-            voice &amp; screen vision) and <strong>{RECAP_MODEL_LABEL}</strong> (session recap).
+            {t.keyModalCopyPrefix} <strong>{t.keyModalCopyKey}</strong> ({t.keyModalCopyBilling}){' '}
+            {t.keyModalCopyAndAccess} <strong>{t.keyModalCopyLive}</strong> {t.keyModalCopyLiveDesc}{' '}
+            {t.keyModalCopyAnd} <strong>{RECAP_MODEL_LABEL}</strong> {t.keyModalCopyRecapDesc}
           </p>
-          <p className="key-modal-hint">
-            Free-tier keys without billing or Gemini Live access won&rsquo;t be able to start a
-            session.
-          </p>
+          <p className="key-modal-hint">{t.keyModalFreeTierHint}</p>
 
           {standaloneHint && (
             <div className="key-modal-fallback" role="status">
               <span>
-                The built-in key picker opens when running inside AI Studio. Outside AI Studio, set{' '}
-                <code className="key-modal-code">GEMINI_API_KEY</code> in{' '}
-                <strong>Settings &rarr; Secrets</strong> or create a key in{' '}
+                {t.keyModalFallbackHint}{' '}
                 <a
                   href="https://aistudio.google.com/apikey"
                   target="_blank"
@@ -130,11 +128,11 @@ export function ApiKeyModal({
             onClick={() => void handleOpenPickerClick()}
           >
             <KeyIcon size={16} />
-            <span>{hasKey ? 'Change API key' : 'Select API key'}</span>
+            <span>{hasKey ? t.changeApiKey : t.keyModalSelect}</span>
           </button>
 
           <button type="button" className="btn-outline key-modal-done-btn" onClick={onClose}>
-            Close
+            {t.close}
           </button>
         </div>
       </div>

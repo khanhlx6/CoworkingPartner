@@ -7,17 +7,25 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { sanitizeHttpUrl, type GroundingSource } from '../lib/grounding.js';
+import {
+  formatLocalizedRecapMeta,
+  type AppLanguage,
+  type TranslationCatalog,
+} from '../lib/i18n.ts';
 import { RECAP_MODEL_LABEL } from '../lib/recap.js';
 import {
   buildRecapMarkdown,
   formatClock,
-  formatRecapMeta,
   type PinnedFrame,
 } from '../lib/recapMarkdown.js';
 import { CropMarks } from './CropMarks.tsx';
 import { CheckIcon, CloseIcon, CopyIcon, CoWorkingIcon, DownloadIcon } from './Icons.tsx';
+import { LanguageToggle } from './LanguageToggle.tsx';
 
 export interface PostStageProps {
+  language: AppLanguage;
+  onLanguageChange: (lang: AppLanguage) => void;
+  t: TranslationCatalog;
   focusLabel: string;
   durationSec: number;
   pins: PinnedFrame[];
@@ -32,6 +40,9 @@ export interface PostStageProps {
 }
 
 export function PostStage({
+  language,
+  onLanguageChange,
+  t,
   focusLabel,
   durationSec,
   pins,
@@ -109,7 +120,7 @@ export function PostStage({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `coworking-recap-${focusLabel.toLowerCase()}.md`;
+    link.download = `coworking-recap-${language}.md`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -126,42 +137,45 @@ export function PostStage({
   };
 
   return (
-    <section className="stage-column stage-post" aria-label="Session recap">
+    <section className="stage-column stage-post" aria-label={t.postAria}>
       <header className="setup-header">
         <div className="setup-brand-block">
           <div className="setup-title-row">
             <CoWorkingIcon size={34} className="setup-brand-icon" />
-            <h1 className="setup-heading">Co-working partner</h1>
+            <h1 className="setup-heading">{t.appName}</h1>
           </div>
           <p className="setup-subtitle">
-            Session recap · {formatRecapMeta(focusLabel, durationSec, pins.length)}
+            {t.sessionRecap} · {formatLocalizedRecapMeta(t, focusLabel, durationSec, pins.length)}
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn-secondary post-copy-btn"
-          disabled={recapLoading}
-          onClick={handleCopyTakeaways}
-        >
-          {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-          <span>{copied ? 'Copied' : 'Copy takeaways'}</span>
-        </button>
+        <div className="setup-header-actions">
+          <LanguageToggle language={language} onChange={onLanguageChange} t={t} />
+          <button
+            type="button"
+            className="btn-secondary post-copy-btn"
+            disabled={recapLoading}
+            onClick={handleCopyTakeaways}
+          >
+            {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
+            <span>{copied ? t.copied : t.copyTakeaways}</span>
+          </button>
+        </div>
       </header>
 
       <div className="post-stage-card">
         <div className="post-stage-topbar">
           <span className="post-stage-pill">
             <span className="segmented-dot" aria-hidden="true" />
-            <span>Session recap</span>
+            <span>{t.sessionRecap}</span>
           </span>
-          <span className="model-badge">Post-processed by {RECAP_MODEL_LABEL}</span>
+          <span className="model-badge">{t.recapBadge} {RECAP_MODEL_LABEL}</span>
         </div>
 
         <div className="post-section">
-          <h2 className="post-section-heading">Saved snapshots</h2>
+          <h2 className="post-section-heading">{t.savedSnapshots}</h2>
           {pins.length === 0 ? (
-            <p className="post-empty">No screen snapshots saved this session.</p>
+            <p className="post-empty">{t.noSnapshots}</p>
           ) : (
             <div className="pins-grid">
               {pins.map((pin, idx) => (
@@ -170,12 +184,12 @@ export function PostStage({
                     type="button"
                     className="pin-thumb-button"
                     onClick={() => setActivePin(pin)}
-                    aria-label={`Open saved snapshot ${idx + 1} at ${formatClock(pin.timestampSec)}`}
+                    aria-label={`${t.savedSnapshots} ${idx + 1} · ${formatClock(pin.timestampSec)}`}
                   >
                     <CropMarks hoverOnly />
                     <img
                       src={pin.imageUrl}
-                      alt={`Saved snapshot at ${formatClock(pin.timestampSec)}`}
+                      alt={`${t.savedSnapshots} ${formatClock(pin.timestampSec)}`}
                       className="pin-thumb-img"
                     />
                   </button>
@@ -189,7 +203,7 @@ export function PostStage({
                               : 'pin-speaker pin-speaker--you'
                           }
                         >
-                          {cap.speaker === 'gemini' ? 'Gemini' : 'You'}
+                          {cap.speaker === 'gemini' ? t.gemini : t.you}
                         </span>
                         <span className="pin-caption-text">{cap.text}</span>
                       </p>
@@ -205,9 +219,9 @@ export function PostStage({
         <div className="post-divider" />
 
         <div className="post-section">
-          <h2 className="post-section-heading">Sources</h2>
+          <h2 className="post-section-heading">{t.sources}</h2>
           {safeSources.length === 0 ? (
-            <p className="post-empty">No searches this session.</p>
+            <p className="post-empty">{t.noSearches}</p>
           ) : (
             <ul className="sources-table">
               {safeSources.map((src) => (
@@ -230,11 +244,11 @@ export function PostStage({
         <div className="post-divider" />
 
         <div className="post-section">
-          <h2 className="post-section-heading">Takeaways</h2>
+          <h2 className="post-section-heading">{t.takeaways}</h2>
           {recapLoading ? (
             <div className="recap-loading" aria-live="polite">
               <p className="recap-loading-label">
-                Generating takeaways with {RECAP_MODEL_LABEL}…
+                {t.generatingTakeaways} {RECAP_MODEL_LABEL}…
               </p>
               <div className="recap-loading-lines" aria-hidden="true">
                 <div className="recap-line-track">
@@ -258,16 +272,16 @@ export function PostStage({
                     className="btn-secondary btn-compact"
                     onClick={onChangeApiKey}
                   >
-                    Change API key
+                    {t.changeApiKey}
                   </button>
                 )}
                 <button type="button" className="btn-secondary btn-compact" onClick={onRetryRecap}>
-                  Retry
+                  {t.reconnect}
                 </button>
               </div>
             </div>
           ) : takeaways.length === 0 ? (
-            <p className="post-empty">No takeaways captured this session.</p>
+            <p className="post-empty">{t.noTakeaways}</p>
           ) : (
             <ul className="takeaways-list">
               {takeaways.map((item, idx) => (
@@ -283,7 +297,7 @@ export function PostStage({
 
         <div className="post-actions">
           <button type="button" className="btn-primary" onClick={onNewSession}>
-            New session
+            {t.newSession}
           </button>
           <button
             type="button"
@@ -292,7 +306,7 @@ export function PostStage({
             onClick={handleDownloadNotes}
           >
             <DownloadIcon size={16} />
-            <span>Download notes (.md)</span>
+            <span>{t.downloadNotes}</span>
           </button>
         </div>
       </div>
@@ -309,7 +323,7 @@ export function PostStage({
           <div className="pin-dialog-inner">
             <img
               src={activePin.imageUrl}
-              alt={`Pinned frame at ${formatClock(activePin.timestampSec)}`}
+              alt={`${t.savedSnapshots} ${formatClock(activePin.timestampSec)}`}
               className="pin-dialog-img"
             />
             <div className="pin-dialog-footer">
@@ -323,7 +337,7 @@ export function PostStage({
                           : 'pin-speaker pin-speaker--you'
                       }
                     >
-                      {cap.speaker === 'gemini' ? 'Gemini' : 'You'}
+                      {cap.speaker === 'gemini' ? t.gemini : t.you}
                     </span>
                     <span className="pin-caption-text">{cap.text}</span>
                   </p>
@@ -337,7 +351,7 @@ export function PostStage({
                   onClick={() => handleDownloadPinImage(activePin)}
                 >
                   <DownloadIcon size={16} />
-                  <span>Download image</span>
+                  <span>{t.downloadImage}</span>
                 </button>
                 <button
                   type="button"
@@ -345,7 +359,7 @@ export function PostStage({
                   onClick={() => setActivePin(null)}
                 >
                   <CloseIcon size={16} />
-                  <span>Close</span>
+                  <span>{t.close}</span>
                 </button>
               </div>
             </div>
