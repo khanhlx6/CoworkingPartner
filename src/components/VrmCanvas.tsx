@@ -245,18 +245,21 @@ export function VrmCanvas({
                 manualBlink = true;
                 blinkL = clampUnit(frame.eyeLeftBlink);
                 blinkR = clampUnit(frame.eyeRightBlink);
+                const isVrm0 = vrm.meta?.metaVersion === '0';
+                const pitchSign = isVrm0 ? 1 : -1;
+                const rollSign = isVrm0 ? -1 : 1;
                 if (headBone) {
                   headBone.rotation.set(
-                    clampSigned(frame.headPitch) * 0.45,
+                    pitchSign * clampSigned(frame.headPitch) * 0.45,
                     clampSigned(frame.headYaw) * 0.55,
-                    clampSigned(frame.headRoll) * 0.35,
+                    rollSign * clampSigned(frame.headRoll) * 0.35,
                   );
                 }
                 if (chestBone) {
                   chestBone.rotation.set(
                     0,
                     clampSigned(frame.bodyYaw) * 0.25,
-                    clampSigned(frame.bodyRoll) * 0.2,
+                    rollSign * clampSigned(frame.bodyRoll) * 0.2,
                   );
                 }
               }

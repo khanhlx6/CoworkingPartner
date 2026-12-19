@@ -230,11 +230,11 @@ export function Inochi2DCanvas({
                     clampSigned(frame.headPitch),
                   ),
                 );
-                void Promise.resolve(ctrl.setParameter?.('Head:: Roll', clampSigned(frame.headRoll)));
+                void Promise.resolve(ctrl.setParameter?.('Head:: Roll', -clampSigned(frame.headRoll)));
                 void Promise.resolve(
                   ctrl.setParameterVector?.('Body:: Yaw-Pitch', clampSigned(frame.bodyYaw), 0),
                 );
-                void Promise.resolve(ctrl.setParameter?.('Body:: Roll', clampSigned(frame.bodyRoll)));
+                void Promise.resolve(ctrl.setParameter?.('Body:: Roll', -clampSigned(frame.bodyRoll)));
                 void Promise.resolve(
                   ctrl.setEyeBlinkValue?.(
                     clampUnit(frame.eyeLeftBlink),
