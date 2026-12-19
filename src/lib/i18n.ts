@@ -135,6 +135,7 @@ export interface TranslationCatalog {
   avatarDropHere: string;
   avatarLoadError: string;
   inochiLoadError: string;
+  vrmLoadError: string;
   avatarTooLarge: string;
   avatarCredit: string;
   avatarTerms: string;
@@ -228,8 +229,10 @@ export interface TranslationCatalog {
   micStopHint: string;
   partnerAka: string;
   partnerMidori: string;
+  partnerLeafBoy: string;
   partnerCreditAka: string;
   partnerCreditMidori: string;
+  partnerCreditLeafBoy: string;
   turnOffAvatar: string;
   turnOnAvatar: string;
   avatarOffLabel: string;
@@ -330,6 +333,7 @@ const vi: TranslationCatalog = {
   avatarDropHere: 'Thả tệp .mavatar để mở',
   avatarLoadError: 'Không thể mở tệp này. Hãy chọn tệp .mavatar hợp lệ.',
   inochiLoadError: 'Không thể tải avatar Inochi2D (.inx). Hãy kiểm tra WebGL2 hoặc đổi sang Miko (.mavatar).',
+  vrmLoadError: 'Không thể tải avatar VRM (.vrm). Hãy kiểm tra tệp .vrm hoặc đổi sang avatar khác.',
   avatarTooLarge: 'Tệp lớn hơn giới hạn 128 MiB.',
   avatarCredit: 'Miko © Yuki Shindo (AITuber OnAir).',
   avatarTerms: 'Hướng dẫn sử dụng',
@@ -431,8 +435,10 @@ const vi: TranslationCatalog = {
   micStopHint: 'Tạm dừng micro',
   partnerAka: 'Aka (Inochi2D)',
   partnerMidori: 'Midori (Inochi2D)',
+  partnerLeafBoy: 'Leaf Boy (Nam · VRM)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
+  partnerCreditLeafBoy: 'Leaf Boy © Polygonal Mind (CC0 · VRM).',
   turnOffAvatar: 'Tắt avatar',
   turnOnAvatar: 'Bật avatar',
   avatarOffLabel: 'Avatar đang tắt',
@@ -533,6 +539,7 @@ const ja: TranslationCatalog = {
   avatarDropHere: 'ドロップして .mavatar を開く',
   avatarLoadError: 'このファイルを開けませんでした。有効な .mavatar ファイルを選んでください。',
   inochiLoadError: 'Inochi2D アバター (.inx) を読み込めませんでした。WebGL2 を確認するか Miko (.mavatar) に切り替えてください。',
+  vrmLoadError: 'VRM アバター (.vrm) を読み込めませんでした。ファイルを確認するか別のアバターに切り替えてください。',
   avatarTooLarge: 'ファイルサイズが 128 MiB を超えています。',
   avatarCredit: 'ミコ © Yuki Shindo (AITuber OnAir)',
   avatarTerms: '利用ガイドライン',
@@ -634,8 +641,10 @@ const ja: TranslationCatalog = {
   micStopHint: 'マイクを一時停止',
   partnerAka: 'Aka (Inochi2D)',
   partnerMidori: 'Midori (Inochi2D)',
+  partnerLeafBoy: 'Leaf Boy (男性 · VRM)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
+  partnerCreditLeafBoy: 'Leaf Boy © Polygonal Mind (CC0 · VRM).',
   turnOffAvatar: 'アバターオフ',
   turnOnAvatar: 'アバターオン',
   avatarOffLabel: 'アバターはオフです',
@@ -736,6 +745,7 @@ const en: TranslationCatalog = {
   avatarDropHere: 'Drop .mavatar file to open',
   avatarLoadError: 'Could not open this file. Choose a valid .mavatar archive.',
   inochiLoadError: 'Could not load the Inochi2D (.inx) avatar. Check WebGL2 support or switch to Miko (.mavatar).',
+  vrmLoadError: 'Could not load the VRM (.vrm) avatar. Check the file or switch to another avatar.',
   avatarTooLarge: 'File exceeds the 128 MiB limit.',
   avatarCredit: 'Miko © Yuki Shindo (AITuber OnAir).',
   avatarTerms: 'Usage guidelines',
@@ -837,8 +847,10 @@ const en: TranslationCatalog = {
   micStopHint: 'Pause microphone',
   partnerAka: 'Aka (Inochi2D)',
   partnerMidori: 'Midori (Inochi2D)',
+  partnerLeafBoy: 'Leaf Boy (Male · VRM)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
+  partnerCreditLeafBoy: 'Leaf Boy © Polygonal Mind (CC0 · VRM).',
   turnOffAvatar: 'Turn off avatar',
   turnOnAvatar: 'Turn on avatar',
   avatarOffLabel: 'Avatar is off',

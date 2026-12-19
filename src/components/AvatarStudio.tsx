@@ -51,15 +51,22 @@ import {
 } from './Icons.tsx';
 
 import { Inochi2DCanvas, type InochiTrackingFrame } from './Inochi2DCanvas.tsx';
+import { VrmCanvas } from './VrmCanvas.tsx';
 
 const SAMPLE_URL = '/miko.mavatar';
 const MIDORI_MODEL_URL = '/inochi2d/models/Midori.inx';
+const LEAFBOY_MODEL_URL = '/vrm/LeafBoy.vrm';
 const INOCHI_SOURCE_URL = 'https://github.com/Inochi2D/example-models';
+const OSA_SOURCE_URL = 'https://www.opensourceavatars.com/';
 const WORKER_URL = '/mediapipe/tracking-worker.js';
 const MIKO_TERMS_URL = 'https://miko.aituberonair.com/#terms';
 const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 
-export type AvatarSource = { kind: 'sample' } | { kind: 'midori' } | { kind: 'file'; file: File };
+export type AvatarSource =
+  | { kind: 'sample' }
+  | { kind: 'midori' }
+  | { kind: 'leafboy' }
+  | { kind: 'file'; file: File };
 
 export interface AvatarStudioConfig {
   source: AvatarSource;
@@ -242,6 +249,8 @@ export function AvatarStudio({
   expressionRef.current = expression;
   const lastInochiTrackingRef = useRef(false);
   const isMidori = source.kind === 'midori';
+  const isLeafBoy = source.kind === 'leafboy';
+  const isMeshAvatar = !isMidori && !isLeafBoy;
 
   const refreshDevices = useCallback(() => {
     void navigator.mediaDevices?.enumerateDevices?.().then(setDevices).catch(() => undefined);
@@ -303,9 +312,9 @@ export function AvatarStudio({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Load Miko sample or uploaded .mavatar archive into WebGL canvas (skip for Inochi2D Midori)
+  // Load Miko sample or uploaded .mavatar archive into WebGL canvas (skip for Inochi2D / VRM)
   useEffect(() => {
-    if (!enabled || isMidori) {
+    if (!enabled || !isMeshAvatar) {
       loopRef.current?.stop();
       loopRef.current = null;
       avatarRef.current?.destroy();
@@ -390,7 +399,7 @@ export function AvatarStudio({
       instance?.destroy();
       avatarRef.current = null;
     };
-  }, [enabled, isMidori, source, fit, onConfigChange]);
+  }, [enabled, isMeshAvatar, source, fit, onConfigChange]);
 
   const getInochiTrackingFrame = useCallback((now: number, dt: number): InochiTrackingFrame => {
     const ctrl = controlsRef.current;
@@ -521,7 +530,9 @@ export function AvatarStudio({
       ? t.avatarSample
       : source.kind === 'midori'
         ? t.partnerMidori
-        : source.file.name;
+        : source.kind === 'leafboy'
+          ? t.partnerLeafBoy
+          : source.file.name;
 
   return (
     <div
@@ -573,6 +584,16 @@ export function AvatarStudio({
                 cameraScale={isCompact ? 0.25 : 0.32}
                 onStateChange={setLoadState}
               />
+            ) : isLeafBoy ? (
+              <VrmCanvas
+                modelUrl={LEAFBOY_MODEL_URL}
+                expression={expression}
+                speaking={Boolean(liveVoiceActive)}
+                thinking={false}
+                getTrackingFrame={getInochiTrackingFrame}
+                ariaLabel={sourceLabel}
+                onStateChange={setLoadState}
+              />
             ) : (
               <canvas
                 ref={canvasRef}
@@ -589,11 +610,13 @@ export function AvatarStudio({
 
             {loadState === 'error' && (
               <div className="avatar-loading-overlay">
-                <span>{isMidori ? t.inochiLoadError : t.avatarLoadError}</span>
+                <span>
+                  {isMidori ? t.inochiLoadError : isLeafBoy ? t.vrmLoadError : t.avatarLoadError}
+                </span>
               </div>
             )}
 
-            {!isMidori && lighting.enabled && effectsOpen && !isCompact && (
+            {isMeshAvatar && lighting.enabled && effectsOpen && !isCompact && (
               <LightHandle
                 value={lighting}
                 onChange={(next) => onConfigChange({ lighting: next })}
@@ -696,6 +719,17 @@ export function AvatarStudio({
               }}
             >
               <span>{t.partnerMidori}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`avatar-action-btn ${source.kind === 'leafboy' ? 'avatar-action-btn--active' : ''}`}
+              onClick={() => {
+                setNotice(null);
+                onConfigChange({ source: { kind: 'leafboy' } });
+              }}
+            >
+              <span>{t.partnerLeafBoy}</span>
             </button>
 
             <button
@@ -1114,6 +1148,15 @@ export function AvatarStudio({
               <span>{t.partnerCreditMidori} </span>
               <a href={INOCHI_SOURCE_URL} target="_blank" rel="noopener noreferrer">
                 Inochi2D
+              </a>
+            </>
+          )}
+          {source.kind === 'leafboy' && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{t.partnerCreditLeafBoy} </span>
+              <a href={OSA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                Open Source Avatars
               </a>
             </>
           )}

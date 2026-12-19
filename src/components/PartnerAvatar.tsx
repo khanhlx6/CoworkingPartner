@@ -22,21 +22,25 @@ import type { TranslationCatalog } from '../lib/i18n.ts';
 import { CropMarks } from './CropMarks.tsx';
 import { EyeIcon, EyeOffIcon, ReplayIcon, StopIcon, UploadIcon } from './Icons.tsx';
 import { Inochi2DCanvas } from './Inochi2DCanvas.tsx';
+import { VrmCanvas } from './VrmCanvas.tsx';
 
 export const AKA_MODEL_URL = '/inochi2d/models/Aka.original-rig.inx';
 export const AKA_MOTION_URL = '/inochi2d/models/Aka.original.motion.json';
 export const MIDORI_MODEL_URL = '/inochi2d/models/Midori.inx';
+export const LEAFBOY_MODEL_URL = '/vrm/LeafBoy.vrm';
 export const PARTNER_CLASSIC_URL = '/miko.mavatar';
 
 const AKA_SOURCE_URL = 'https://github.com/Inochi2D/example-models';
+const OSA_SOURCE_URL = 'https://www.opensourceavatars.com/';
 const MIKO_TERMS_URL = 'https://miko.aituberonair.com/#terms';
 const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 
 export type PartnerAvatarSource =
   | { kind: 'aka' }
   | { kind: 'midori' }
+  | { kind: 'leafboy' }
   | { kind: 'classic' }
-  | { kind: 'file'; file: File; format: 'inx' | 'mavatar' };
+  | { kind: 'file'; file: File; format: 'inx' | 'mavatar' | 'vrm' };
 
 export interface PartnerAvatarProps {
   t: TranslationCatalog;
@@ -98,10 +102,13 @@ export function PartnerAvatar({
     source.kind === 'aka' ||
     source.kind === 'midori' ||
     (source.kind === 'file' && source.format === 'inx');
+  const isVrm =
+    source.kind === 'leafboy' ||
+    (source.kind === 'file' && source.format === 'vrm');
 
-  // Manage object URL when user uploads a custom .inx file
-  const customInxUrl = useMemo(() => {
-    if (source.kind === 'file' && source.format === 'inx') {
+  // Manage object URL when user uploads a custom .inx or .vrm file
+  const customObjectUrl = useMemo(() => {
+    if (source.kind === 'file' && (source.format === 'inx' || source.format === 'vrm')) {
       return URL.createObjectURL(source.file);
     }
     return null;
@@ -109,13 +116,13 @@ export function PartnerAvatar({
 
   useEffect(() => {
     return () => {
-      if (customInxUrl) URL.revokeObjectURL(customInxUrl);
+      if (customObjectUrl) URL.revokeObjectURL(customObjectUrl);
     };
-  }, [customInxUrl]);
+  }, [customObjectUrl]);
 
-  // Load MeshAvatar (.mavatar) only when enabled and not in Inochi2D mode
+  // Load MeshAvatar (.mavatar) only when enabled and not in Inochi2D or VRM mode
   useEffect(() => {
-    if (!enabled || isInochi) {
+    if (!enabled || isInochi || isVrm) {
       loopRef.current?.stop();
       loopRef.current = null;
       avatarRef.current?.destroy();
@@ -178,7 +185,7 @@ export function PartnerAvatar({
       instance?.destroy();
       avatarRef.current = null;
     };
-  }, [enabled, isInochi, source, fit, onSourceChange]);
+  }, [enabled, isInochi, isVrm, source, fit, onSourceChange]);
 
   useEffect(() => {
     avatarRef.current?.setLighting(lighting);
@@ -195,7 +202,11 @@ export function PartnerAvatar({
       return;
     }
     const lower = file.name.toLowerCase();
-    const format: 'inx' | 'mavatar' = lower.endsWith('.inx') ? 'inx' : 'mavatar';
+    const format: 'inx' | 'mavatar' | 'vrm' = lower.endsWith('.inx')
+      ? 'inx'
+      : lower.endsWith('.vrm')
+        ? 'vrm'
+        : 'mavatar';
     setNotice(null);
     onSourceChange({ kind: 'file', file, format });
   };
@@ -218,9 +229,11 @@ export function PartnerAvatar({
       ? t.partnerAka
       : source.kind === 'midori'
         ? t.partnerMidori
-        : source.kind === 'classic'
-          ? t.partnerClassic
-          : source.file.name;
+        : source.kind === 'leafboy'
+          ? t.partnerLeafBoy
+          : source.kind === 'classic'
+            ? t.partnerClassic
+            : source.file.name;
 
   const statusText = !enabled
     ? t.avatarOffLabel
@@ -235,8 +248,10 @@ export function PartnerAvatar({
       ? AKA_MODEL_URL
       : source.kind === 'midori'
         ? MIDORI_MODEL_URL
-        : customInxUrl ?? AKA_MODEL_URL;
+        : customObjectUrl ?? AKA_MODEL_URL;
   const inochiMotionUrl = source.kind === 'aka' ? AKA_MOTION_URL : undefined;
+  const vrmModelUrl =
+    source.kind === 'leafboy' ? LEAFBOY_MODEL_URL : customObjectUrl ?? LEAFBOY_MODEL_URL;
 
   return (
     <div
@@ -285,6 +300,16 @@ export function PartnerAvatar({
                 cameraScale={isCompact ? 0.25 : 0.32}
                 onStateChange={setLoadState}
               />
+            ) : isVrm ? (
+              <VrmCanvas
+                modelUrl={vrmModelUrl}
+                expression={expression}
+                speaking={speaking}
+                thinking={thinking}
+                getVoiceLevel={getVoiceLevel}
+                ariaLabel={`${t.partnerName} · ${sourceLabel}`}
+                onStateChange={setLoadState}
+              />
             ) : (
               <canvas
                 ref={mavatarCanvasRef}
@@ -301,7 +326,9 @@ export function PartnerAvatar({
 
             {loadState === 'error' && (
               <div className="avatar-loading-overlay">
-                <span>{isInochi ? t.inochiLoadError : t.avatarLoadError}</span>
+                <span>
+                  {isInochi ? t.inochiLoadError : isVrm ? t.vrmLoadError : t.avatarLoadError}
+                </span>
               </div>
             )}
 
@@ -396,6 +423,16 @@ export function PartnerAvatar({
                 </button>
                 <button
                   type="button"
+                  className={`avatar-action-btn ${source.kind === 'leafboy' ? 'avatar-action-btn--active' : ''}`}
+                  onClick={() => {
+                    setNotice(null);
+                    onSourceChange({ kind: 'leafboy' });
+                  }}
+                >
+                  <span>{t.partnerLeafBoy}</span>
+                </button>
+                <button
+                  type="button"
                   className={`avatar-action-btn ${source.kind === 'classic' ? 'avatar-action-btn--active' : ''}`}
                   onClick={() => {
                     setNotice(null);
@@ -410,7 +447,7 @@ export function PartnerAvatar({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <UploadIcon size={14} />
-                  <span>.inx / .mavatar</span>
+                  <span>.vrm / .inx / .mavatar</span>
                 </button>
               </>
             )}
@@ -420,7 +457,7 @@ export function PartnerAvatar({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".inx,.mavatar"
+          accept=".vrm,.inx,.mavatar"
           hidden
           onChange={(e) => {
             openFile(e.target.files?.[0]);
@@ -465,6 +502,13 @@ export function PartnerAvatar({
               <span>{t.partnerCreditMidori} </span>
               <a href={AKA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
                 Inochi2D
+              </a>
+            </>
+          ) : source.kind === 'leafboy' ? (
+            <>
+              <span>{t.partnerCreditLeafBoy} </span>
+              <a href={OSA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                Open Source Avatars
               </a>
             </>
           ) : source.kind === 'classic' ? (

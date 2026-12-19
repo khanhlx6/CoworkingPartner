@@ -215,6 +215,7 @@ const MIME = {
   '.task': 'application/octet-stream',
   '.mavatar': 'application/octet-stream',
   '.inx': 'application/octet-stream',
+  '.vrm': 'model/gltf-binary',
 };
 
 const ALLOWED_LANGUAGES = new Set(['vi', 'ja', 'en']);
