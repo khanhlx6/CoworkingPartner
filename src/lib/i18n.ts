@@ -230,9 +230,11 @@ export interface TranslationCatalog {
   partnerAka: string;
   partnerMidori: string;
   partnerLeafBoy: string;
+  partnerMale: string;
   partnerCreditAka: string;
   partnerCreditMidori: string;
   partnerCreditLeafBoy: string;
+  partnerCreditMale: string;
   turnOffAvatar: string;
   turnOnAvatar: string;
   avatarOffLabel: string;
@@ -327,10 +329,10 @@ const vi: TranslationCatalog = {
   avatarSample: 'Miko (mẫu)',
   avatarLoading: 'Đang tải avatar…',
   avatarReady: 'Sẵn sàng',
-  avatarOpenFile: 'Mở .mavatar',
+  avatarOpenFile: '.vrm / .inx / .mavatar',
   avatarUseSample: 'Dùng Miko mẫu',
-  avatarDropHint: 'Kéo thả tệp .mavatar vào khung này để thay nhân vật.',
-  avatarDropHere: 'Thả tệp .mavatar để mở',
+  avatarDropHint: 'Kéo thả tệp .vrm, .inx hoặc .mavatar vào khung này để thay nhân vật.',
+  avatarDropHere: 'Thả tệp .vrm / .inx / .mavatar để mở',
   avatarLoadError: 'Không thể mở tệp này. Hãy chọn tệp .mavatar hợp lệ.',
   inochiLoadError: 'Không thể tải avatar Inochi2D (.inx). Hãy kiểm tra WebGL2 hoặc đổi sang Miko (.mavatar).',
   vrmLoadError: 'Không thể tải avatar VRM (.vrm). Hãy kiểm tra tệp .vrm hoặc đổi sang avatar khác.',
@@ -436,9 +438,11 @@ const vi: TranslationCatalog = {
   partnerAka: 'Aka (Inochi2D)',
   partnerMidori: 'Midori (Inochi2D)',
   partnerLeafBoy: 'Leaf Boy (Nam · VRM)',
+  partnerMale: 'Nam VRoid (VRM)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditLeafBoy: 'Leaf Boy © Polygonal Mind (CC0 · VRM).',
+  partnerCreditMale: 'VRoid HairSample Male © Pixiv Inc. (CC0 · VRM).',
   turnOffAvatar: 'Tắt avatar',
   turnOnAvatar: 'Bật avatar',
   avatarOffLabel: 'Avatar đang tắt',
@@ -533,10 +537,10 @@ const ja: TranslationCatalog = {
   avatarSample: 'ミコ (サンプル)',
   avatarLoading: 'アバター読み込み中…',
   avatarReady: '準備完了',
-  avatarOpenFile: '.mavatar を開く',
+  avatarOpenFile: '.vrm / .inx / .mavatar',
   avatarUseSample: 'サンプルに戻す',
-  avatarDropHint: '.mavatar ファイルをここにドロップして変更できます。',
-  avatarDropHere: 'ドロップして .mavatar を開く',
+  avatarDropHint: '.vrm / .inx / .mavatar ファイルをここにドロップして変更できます。',
+  avatarDropHere: 'ドロップして .vrm / .inx / .mavatar を開く',
   avatarLoadError: 'このファイルを開けませんでした。有効な .mavatar ファイルを選んでください。',
   inochiLoadError: 'Inochi2D アバター (.inx) を読み込めませんでした。WebGL2 を確認するか Miko (.mavatar) に切り替えてください。',
   vrmLoadError: 'VRM アバター (.vrm) を読み込めませんでした。ファイルを確認するか別のアバターに切り替えてください。',
@@ -642,9 +646,11 @@ const ja: TranslationCatalog = {
   partnerAka: 'Aka (Inochi2D)',
   partnerMidori: 'Midori (Inochi2D)',
   partnerLeafBoy: 'Leaf Boy (男性 · VRM)',
+  partnerMale: '男性 VRoid (VRM)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditLeafBoy: 'Leaf Boy © Polygonal Mind (CC0 · VRM).',
+  partnerCreditMale: 'VRoid HairSample Male © Pixiv Inc. (CC0 · VRM).',
   turnOffAvatar: 'アバターオフ',
   turnOnAvatar: 'アバターオン',
   avatarOffLabel: 'アバターはオフです',
@@ -739,10 +745,10 @@ const en: TranslationCatalog = {
   avatarSample: 'Miko (sample)',
   avatarLoading: 'Loading avatar…',
   avatarReady: 'Ready',
-  avatarOpenFile: 'Open .mavatar',
+  avatarOpenFile: '.vrm / .inx / .mavatar',
   avatarUseSample: 'Use sample Miko',
-  avatarDropHint: 'Drop a .mavatar file here to switch character.',
-  avatarDropHere: 'Drop .mavatar file to open',
+  avatarDropHint: 'Drop a .vrm, .inx, or .mavatar file here to switch character.',
+  avatarDropHere: 'Drop .vrm / .inx / .mavatar file to open',
   avatarLoadError: 'Could not open this file. Choose a valid .mavatar archive.',
   inochiLoadError: 'Could not load the Inochi2D (.inx) avatar. Check WebGL2 support or switch to Miko (.mavatar).',
   vrmLoadError: 'Could not load the VRM (.vrm) avatar. Check the file or switch to another avatar.',
@@ -848,9 +854,11 @@ const en: TranslationCatalog = {
   partnerAka: 'Aka (Inochi2D)',
   partnerMidori: 'Midori (Inochi2D)',
   partnerLeafBoy: 'Leaf Boy (Male · VRM)',
+  partnerMale: 'VRoid Man (VRM)',
   partnerCreditAka: 'Aka © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditMidori: 'Midori © seagetch (CC BY 4.0 · Inochi2D).',
   partnerCreditLeafBoy: 'Leaf Boy © Polygonal Mind (CC0 · VRM).',
+  partnerCreditMale: 'VRoid HairSample Male © Pixiv Inc. (CC0 · VRM).',
   turnOffAvatar: 'Turn off avatar',
   turnOnAvatar: 'Turn on avatar',
   avatarOffLabel: 'Avatar is off',

@@ -186,14 +186,29 @@ export function VrmCanvas({
         }
 
         const totalHeight = Math.max(0.4, size.y);
-        const topHeadHeight = Math.max(0.25, box.max.y - headWorld.y);
-        // Aim slightly below the head origin so sprout/hair + shoulders fit generously
-        const targetY = box.max.y - Math.max(topHeadHeight * 0.92, totalHeight * 0.34);
-        const spanHeight = Math.max(topHeadHeight * 2.1, totalHeight * 0.74);
+        const topHeadHeight = Math.max(0.2, box.max.y - headWorld.y);
+        const bustNode =
+          vrm.humanoid?.getNormalizedBoneNode('upperChest') ??
+          vrm.humanoid?.getNormalizedBoneNode('chest') ??
+          vrm.humanoid?.getNormalizedBoneNode('spine');
+
+        let spanHeight: number;
+        let targetY: number;
+        if (bustNode) {
+          const bustWorld = new THREE.Vector3();
+          bustNode.getWorldPosition(bustWorld);
+          const bustToTop = Math.max(topHeadHeight * 1.45, box.max.y - bustWorld.y);
+          spanHeight = bustToTop * 1.18;
+          targetY = box.max.y - bustToTop * 0.54;
+        } else {
+          spanHeight = Math.max(topHeadHeight * 2.1, totalHeight * 0.52);
+          targetY = box.max.y - spanHeight * 0.46;
+        }
+
         const fovRad = THREE.MathUtils.degToRad(camera.fov);
         const dist = (spanHeight / 2) / Math.tan(fovRad / 2);
 
-        camera.position.set(center.x, targetY + totalHeight * 0.02, center.z + dist);
+        camera.position.set(center.x, targetY + spanHeight * 0.03, center.z + dist);
         camera.lookAt(center.x, targetY, center.z);
 
         onStateRef.current('ready');

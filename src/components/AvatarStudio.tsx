@@ -19,6 +19,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -51,22 +52,30 @@ import {
 } from './Icons.tsx';
 
 import { Inochi2DCanvas, type InochiTrackingFrame } from './Inochi2DCanvas.tsx';
+import {
+  AKA_MODEL_URL,
+  AKA_MOTION_URL,
+  LEAFBOY_MODEL_URL,
+  MALE_MODEL_URL,
+  MIDORI_MODEL_URL,
+  PARTNER_CLASSIC_URL,
+} from './PartnerAvatar.tsx';
 import { VrmCanvas } from './VrmCanvas.tsx';
 
-const SAMPLE_URL = '/miko.mavatar';
-const MIDORI_MODEL_URL = '/inochi2d/models/Midori.inx';
-const LEAFBOY_MODEL_URL = '/vrm/LeafBoy.vrm';
 const INOCHI_SOURCE_URL = 'https://github.com/Inochi2D/example-models';
 const OSA_SOURCE_URL = 'https://www.opensourceavatars.com/';
+const VROID_SAMPLES_URL = 'https://github.com/madjin/vrm-samples';
 const WORKER_URL = '/mediapipe/tracking-worker.js';
 const MIKO_TERMS_URL = 'https://miko.aituberonair.com/#terms';
 const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 
 export type AvatarSource =
   | { kind: 'sample' }
+  | { kind: 'aka' }
   | { kind: 'midori' }
   | { kind: 'leafboy' }
-  | { kind: 'file'; file: File };
+  | { kind: 'male' }
+  | { kind: 'file'; file: File; format: 'mavatar' | 'inx' | 'vrm' };
 
 export interface AvatarStudioConfig {
   source: AvatarSource;
@@ -248,9 +257,29 @@ export function AvatarStudio({
   const expressionRef = useRef(expression);
   expressionRef.current = expression;
   const lastInochiTrackingRef = useRef(false);
-  const isMidori = source.kind === 'midori';
-  const isLeafBoy = source.kind === 'leafboy';
-  const isMeshAvatar = !isMidori && !isLeafBoy;
+  const isInochi =
+    source.kind === 'aka' ||
+    source.kind === 'midori' ||
+    (source.kind === 'file' && source.format === 'inx');
+  const isVrm =
+    source.kind === 'leafboy' ||
+    source.kind === 'male' ||
+    (source.kind === 'file' && source.format === 'vrm');
+  const isMeshAvatar = !isInochi && !isVrm;
+
+  // Manage object URL when user uploads a custom .inx or .vrm file
+  const customObjectUrl = useMemo(() => {
+    if (source.kind === 'file' && (source.format === 'inx' || source.format === 'vrm')) {
+      return URL.createObjectURL(source.file);
+    }
+    return null;
+  }, [source]);
+
+  useEffect(() => {
+    return () => {
+      if (customObjectUrl) URL.revokeObjectURL(customObjectUrl);
+    };
+  }, [customObjectUrl]);
 
   const refreshDevices = useCallback(() => {
     void navigator.mediaDevices?.enumerateDevices?.().then(setDevices).catch(() => undefined);
@@ -327,7 +356,7 @@ export function AvatarStudio({
     let instance: MeshAvatar | undefined;
     setLoadState('loading');
 
-    const target = source.kind === 'sample' ? SAMPLE_URL : source.file;
+    const target = source.kind === 'sample' ? PARTNER_CLASSIC_URL : (source as { kind: 'file'; file: File }).file;
     void loadMeshAvatar(canvas, target, {
       manual: true,
       fit,
@@ -386,7 +415,12 @@ export function AvatarStudio({
         console.warn('Could not load mesh avatar:', error);
         setNotice('avatarLoadError');
         if (source.kind !== 'sample') {
-          onConfigChange({ source: goodSourceRef.current.kind === 'file' ? goodSourceRef.current : { kind: 'sample' } });
+          onConfigChange({
+            source:
+              goodSourceRef.current.kind === 'file' && goodSourceRef.current.format === 'mavatar'
+                ? goodSourceRef.current
+                : { kind: 'sample' },
+          });
         } else {
           setLoadState('error');
         }
@@ -479,8 +513,14 @@ export function AvatarStudio({
       setNotice('avatarTooLarge');
       return;
     }
+    const lower = file.name.toLowerCase();
+    const format: 'inx' | 'mavatar' | 'vrm' = lower.endsWith('.inx')
+      ? 'inx'
+      : lower.endsWith('.vrm')
+        ? 'vrm'
+        : 'mavatar';
     setNotice(null);
-    onConfigChange({ source: { kind: 'file', file } });
+    onConfigChange({ source: { kind: 'file', file, format } });
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -528,11 +568,29 @@ export function AvatarStudio({
   const sourceLabel =
     source.kind === 'sample'
       ? t.avatarSample
+      : source.kind === 'aka'
+        ? t.partnerAka
+        : source.kind === 'midori'
+          ? t.partnerMidori
+          : source.kind === 'leafboy'
+            ? t.partnerLeafBoy
+            : source.kind === 'male'
+              ? t.partnerMale
+              : source.file.name;
+
+  const inochiModelUrl =
+    source.kind === 'aka'
+      ? AKA_MODEL_URL
       : source.kind === 'midori'
-        ? t.partnerMidori
-        : source.kind === 'leafboy'
-          ? t.partnerLeafBoy
-          : source.file.name;
+        ? MIDORI_MODEL_URL
+        : customObjectUrl ?? AKA_MODEL_URL;
+  const inochiMotionUrl = source.kind === 'aka' ? AKA_MOTION_URL : undefined;
+  const vrmModelUrl =
+    source.kind === 'leafboy'
+      ? LEAFBOY_MODEL_URL
+      : source.kind === 'male'
+        ? MALE_MODEL_URL
+        : customObjectUrl ?? MALE_MODEL_URL;
 
   return (
     <div
@@ -573,9 +631,10 @@ export function AvatarStudio({
             className={`avatar-viewport ${background === 'transparent' ? 'avatar-viewport--checker' : ''}`}
             style={stageStyle}
           >
-            {isMidori ? (
+            {isInochi ? (
               <Inochi2DCanvas
-                modelUrl={MIDORI_MODEL_URL}
+                modelUrl={inochiModelUrl}
+                motionUrl={inochiMotionUrl}
                 expression={expression}
                 speaking={Boolean(liveVoiceActive)}
                 thinking={false}
@@ -584,9 +643,9 @@ export function AvatarStudio({
                 cameraScale={isCompact ? 0.25 : 0.32}
                 onStateChange={setLoadState}
               />
-            ) : isLeafBoy ? (
+            ) : isVrm ? (
               <VrmCanvas
-                modelUrl={LEAFBOY_MODEL_URL}
+                modelUrl={vrmModelUrl}
                 expression={expression}
                 speaking={Boolean(liveVoiceActive)}
                 thinking={false}
@@ -611,7 +670,7 @@ export function AvatarStudio({
             {loadState === 'error' && (
               <div className="avatar-loading-overlay">
                 <span>
-                  {isMidori ? t.inochiLoadError : isLeafBoy ? t.vrmLoadError : t.avatarLoadError}
+                  {isInochi ? t.inochiLoadError : isVrm ? t.vrmLoadError : t.avatarLoadError}
                 </span>
               </div>
             )}
@@ -712,6 +771,17 @@ export function AvatarStudio({
 
             <button
               type="button"
+              className={`avatar-action-btn ${source.kind === 'aka' ? 'avatar-action-btn--active' : ''}`}
+              onClick={() => {
+                setNotice(null);
+                onConfigChange({ source: { kind: 'aka' } });
+              }}
+            >
+              <span>{t.partnerAka}</span>
+            </button>
+
+            <button
+              type="button"
               className={`avatar-action-btn ${source.kind === 'midori' ? 'avatar-action-btn--active' : ''}`}
               onClick={() => {
                 setNotice(null);
@@ -730,6 +800,17 @@ export function AvatarStudio({
               }}
             >
               <span>{t.partnerLeafBoy}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`avatar-action-btn ${source.kind === 'male' ? 'avatar-action-btn--active' : ''}`}
+              onClick={() => {
+                setNotice(null);
+                onConfigChange({ source: { kind: 'male' } });
+              }}
+            >
+              <span>{t.partnerMale}</span>
             </button>
 
             <button
@@ -756,7 +837,7 @@ export function AvatarStudio({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".mavatar"
+          accept=".vrm,.inx,.mavatar"
           hidden
           onChange={(e) => {
             openFile(e.target.files?.[0]);
@@ -1142,6 +1223,15 @@ export function AvatarStudio({
               </a>
             </>
           )}
+          {source.kind === 'aka' && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{t.partnerCreditAka} </span>
+              <a href={INOCHI_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                Inochi2D
+              </a>
+            </>
+          )}
           {source.kind === 'midori' && (
             <>
               <span aria-hidden="true"> · </span>
@@ -1157,6 +1247,15 @@ export function AvatarStudio({
               <span>{t.partnerCreditLeafBoy} </span>
               <a href={OSA_SOURCE_URL} target="_blank" rel="noopener noreferrer">
                 Open Source Avatars
+              </a>
+            </>
+          )}
+          {source.kind === 'male' && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{t.partnerCreditMale} </span>
+              <a href={VROID_SAMPLES_URL} target="_blank" rel="noopener noreferrer">
+                VRoid Samples
               </a>
             </>
           )}
